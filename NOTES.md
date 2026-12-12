@@ -311,6 +311,42 @@ reload the running game page (inject via a same-origin non-game page first).
   with shaft + 31 agent dots, build-then-`z` undo, CB/RM toggles, ctrl+wheel
   zoom 1→1.3, narrow-column layout, 0 console errors.
 
+## M8 — PixiJS renderer & atmosphere (2026-12-12)
+
+- **PixiJS 8** (`pixi.js@8.23.0`, the only runtime dep): `Stage` in
+  `src/render/stage.ts` owns all drawing on a WebGL app (`preference:
+  "webgl"`, antialias off). `src/render/renderer.ts` shrank to view maths
+  (constants, `Camera`, `worldY`/`screenY`, `clampCamera`, `heatRGB`,
+  `fmtWait`); pointer input stays in main.ts but attaches to `#canvas-wrap`.
+  Pixi canvas gets `id="game"` and replaces the old placeholder canvas.
+- **Procedural textures** (`src/render/textures.ts`): every sprite is drawn to
+  an offscreen canvas at boot — floor tiles per facility, closed/open car
+  frames (standard + express), 2-frame agent walk per purpose, skyline
+  bodies + lit-window overlays, clouds, stars, day/night sky gradients, soil
+  gradient, `windowLit`. Nearest-neighbour scaling so pixels stay pixels;
+  CB-aware cache: `buildTextures()` returns a new set when `isColorBlind()`
+  flips and the stage retextures (`stage.retexture()` drops baked floor recs).
+- **Atmosphere**: `nightFactor` from the in-game clock (dark 21–05, dusk 19→21,
+  dawn 05→07). Night = sky crossfade + stars + lit windows (`litHash(seed,
+  floor, col) % 100 < 55`, alpha = nf) + a tint rect clamped to the built
+  floor range so open sky never shows a hard seam. Skyline parallaxes
+  horizontally with scroll and sinks slightly vertically; day haze via sprite
+  alpha (far 0.5+nf*0.5, near 0.65+nf*0.35). Slabs draw on built floors only;
+  street soil gradient between horizon and the basement line.
+- **Agents as pixel people**: `updateAgents` in stage.ts swaps in the walk
+  frame when moving (frozen under RM). Fix in `src/sim/agents.ts`:
+  `builtFloors` now requires a real room cell, so a beacon-only crown floor no
+  longer spawns agents floating in open sky; strays on a floor that stopped
+  being walkable drop back to idle and retarget.
+- **Headless WebGL**: chromium needs `--use-gl=angle --use-angle=swiftshader
+  --enable-unsafe-swiftshader` (renderer reports "WebKit WebGL"); the old
+  `--disable-gpu` flag is gone. Shot harnesses: `/tmp/opencode/vis/m8-check.mjs`
+  (day/night/CB regressions) and `m8-readme.mjs` (retakes all 7 README shots).
+- Verified: 128/128 tests, `tsc` clean, `vite build` ok. Headless run: 0
+  console/page errors across day, night, night-sky scroll and a live CB toggle;
+  README screenshots retaken on the Pixi build (hero at dusk with beacon crown,
+  agents scattered mid-floor, mobile at 700×900).
+
 ## To-do
 
 - [ ] Re-verify balance if any sim constant above changes (run balance test).

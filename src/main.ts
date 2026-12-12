@@ -22,21 +22,32 @@ import {
   LABEL_W,
   TOWER_PX_W,
   clampCamera,
-  drawTower,
-  screenY,
   type Camera,
   type DragPreview,
   type HoverInfo,
 } from "./render/renderer";
+import { Stage } from "./render/stage";
 import { Hud, type NewGameAction, type Tool } from "./ui/hud";
 import { closeStats, statsIsOpen } from "./ui/stats";
 
 // Entry point: owns the rAF loop, input handling and camera. The simulation
 // itself only ever sees advance(state) — deterministic and side-effect free.
 
-const canvas = document.getElementById("game") as HTMLCanvasElement;
-const ctx = canvas.getContext("2d")!;
 const wrap = document.getElementById("canvas-wrap")!;
+// M8: the canvas2d renderer is replaced by a Pixi stage. The placeholder
+// canvas is dropped; the stage inserts its own (id="game") into the wrap.
+document.getElementById("game")?.remove();
+const stage = new Stage();
+let stageReady = false;
+stage
+  .init(wrap, wrap.clientWidth || 800, wrap.clientHeight || 600, window.devicePixelRatio || 1)
+  .then(() => {
+    stageReady = true;
+  })
+  .catch((err) => {
+    console.error("Pixi init failed:", err);
+    hud.toast("Graphics failed to start — this browser may lack WebGL.", "bad");
+  });
 
 const TICK_MS = 250; // real ms per sim tick at 1x speed
 
@@ -202,13 +213,8 @@ document.getElementById("stats-modal")!.addEventListener("click", (e) => {
 });
 
 function resize(): void {
-  const dpr = window.devicePixelRatio || 1;
-  const w = wrap.clientWidth;
-  const h = wrap.clientHeight;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  clampCamera(camera, h);
+  stage.resize(wrap.clientWidth, wrap.clientHeight, window.devicePixelRatio || 1);
+  clampCamera(camera, wrap.clientHeight);
 }
 new ResizeObserver(resize).observe(wrap);
 resize();
@@ -241,7 +247,7 @@ let panMoved = 0;
 let pendingSelect: HoverInfo | null = null;
 
 function cellFromEvent(e: { clientX: number; clientY: number }): HoverInfo | null {
-  const rect = canvas.getBoundingClientRect();
+  const rect = wrap.getBoundingClientRect();
   const x = (e.clientX - rect.left) / camera.zoom;
   const y = (e.clientY - rect.top) / camera.zoom;
   const col = Math.floor((x - LABEL_W) / CELL_W);
@@ -251,9 +257,9 @@ function cellFromEvent(e: { clientX: number; clientY: number }): HoverInfo | nul
   return { floor, col };
 }
 
-canvas.addEventListener("pointerdown", (e) => {
+wrap.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  canvas.setPointerCapture(e.pointerId);
+  wrap.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     // Second finger: pinch zoom cancels any build drag or pan.
@@ -290,7 +296,7 @@ canvas.addEventListener("pointerdown", (e) => {
   else if (r.msg) hud.toast(r.msg, "bad");
 });
 
-canvas.addEventListener("pointermove", (e) => {
+wrap.addEventListener("pointermove", (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinchDist > 0) {
     const [a, b] = [...pointers.values()];
@@ -340,13 +346,13 @@ function endPointer(e: PointerEvent): void {
   }
   drag = null;
 }
-canvas.addEventListener("pointerup", endPointer);
-canvas.addEventListener("pointercancel", endPointer);
-canvas.addEventListener("pointerleave", () => {
+wrap.addEventListener("pointerup", endPointer);
+wrap.addEventListener("pointercancel", endPointer);
+wrap.addEventListener("pointerleave", () => {
   if (pointers.size === 0) hover = null;
 });
 
-canvas.addEventListener("wheel", (e) => {
+wrap.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (e.ctrlKey) {
     // ctrl+wheel (or trackpad pinch) zooms.
@@ -394,27 +400,6 @@ function syncSpeedButtons(): void {
 
 // ---- main loop ----
 
-// M7: tenant agents as small coloured dots — green residents, blue workers,
-// amber visitors. Riding agents sit on their shaft column.
-const AGENT_COLORS = ["#7fd88f", "#6fb3e8", "#e8c156"];
-
-function drawAgentDots(ctx: CanvasRenderingContext2D): void {
-  const viewH = wrap.clientHeight / camera.zoom;
-  for (const a of agentLayer.agents) {
-    let col = a.x;
-    if (a.mode === "ride" && a.unitId !== null) {
-      col = state.units.find((u) => u.id === a.unitId)?.col ?? a.x;
-    }
-    const x = LABEL_W + (col + 0.5) * CELL_W;
-    const y = screenY(camera, a.floor) + CELL_H * 0.55;
-    if (y < -8 || y > viewH + 8) continue;
-    ctx.fillStyle = AGENT_COLORS[a.purpose] ?? "#888888";
-    ctx.beginPath();
-    ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
 function frame(now: number): void {
   const dt = Math.min(100, now - lastTime);
   lastTime = now;
@@ -447,19 +432,26 @@ function frame(now: number): void {
   if (speed > 0 && !state.flags.over && !reducedMotion) {
     updateAgents(agentLayer, state, (dt / 1000) * speed);
   }
-  ctx.save();
-  ctx.scale(camera.zoom, camera.zoom);
-  drawTower(ctx, state, camera, {
-    hover,
-    hoverValid: hoverValid(hover),
-    drag,
-    selectedUnit,
-    alpha,
-    showRequests: true,
-    heatmap: hud.heatmap,
-  }, wrap.clientWidth / camera.zoom, wrap.clientHeight / camera.zoom);
-  drawAgentDots(ctx);
-  ctx.restore();
+  if (stageReady) {
+    stage.render({
+      state,
+      camera,
+      view: {
+        hover,
+        hoverValid: hoverValid(hover),
+        drag,
+        selectedUnit,
+        alpha,
+        showRequests: true,
+        heatmap: hud.heatmap,
+      },
+      agents: agentLayer,
+      dtSec: dt / 1000,
+      motion: !reducedMotion,
+      w: wrap.clientWidth,
+      h: wrap.clientHeight,
+    });
+  }
 
   hud.update(state, selectedUnit);
   hud.expireToasts();

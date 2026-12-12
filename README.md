@@ -54,9 +54,18 @@ something to react to.
 
 ![Winter in the tower](docs/screenshots/seasons.png)
 
+### A tower with a day cycle
+
+The whole tower is drawn in code: every tile, car, tenant sprite, skyline
+building and cloud is a pixel texture generated procedurally at boot — there
+is not a single image file in the bundle. The in-game clock drives the
+atmosphere: dusk tints the sky, windows light up floor by floor, stars fade
+in, and the parallax skyline sinks with the horizon. Zooming scales the
+sprites nearest-neighbour, so pixels stay pixels at any zoom.
+
 ### Visible tenants
 
-Up to 40 agent dots walk the floors, queue at shafts and ride the cars — a
+Up to 40 tenant sprites walk the floors, queue at shafts and ride the cars — a
 pure visualisation layer on its own RNG stream that never feeds back into the
 simulation.
 
@@ -75,8 +84,8 @@ inspect. A colour-blind-safe palette (**CB**) and a reduced-motion mode
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Language | TypeScript ~5.6, `strict` | The sim is pure data + functions; types keep `GameState` honest |
-| Runtime deps | **none** | Zero production dependencies — the app is one static bundle |
-| Rendering | Canvas 2D, hand-rolled renderer | Full control over the tower grid, cars and overlays |
+| Runtime deps | PixiJS 8 (WebGL) | The one dependency: GPU sprite batching for the tower, cars and skyline |
+| Rendering | PixiJS stage + procedurally generated pixel-art textures | Full control over the tower grid, cars and overlays, with no image assets |
 | Build / dev | Vite 6 | Fast dev server, one-command production build |
 | Tests | Vitest 2 | 128 unit/integration tests over the sim, saves, blueprints and balance |
 | Persistence | `localStorage` | Saves, blueprint gallery, settings; versioned with sane defaults |
@@ -146,7 +155,7 @@ on any static host.
 src/
   sim/      pure simulation: game loop, economy, elevators, tenants,
             seasons, events, scenarios, blueprints, undo, agents, achievements
-  render/   canvas renderer, camera, palette (incl. colour-blind variant)
+  render/   Pixi stage, procedural textures, camera, palette (incl. CB variant)
   ui/       HUD, dialogs, stats panel
   main.ts   input, game loop, save hooks
 tests/      vitest suites, incl. balance regression tests
