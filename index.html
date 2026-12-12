@@ -56,7 +56,7 @@
             <div id="complaints-body"><p class="dim">All quiet — for now.</p></div>
           </section>
           <section id="goals">
-            <h2>Goals</h2>
+            <h2 id="goals-title">Goals</h2>
             <div id="goals-body"></div>
           </section>
           <section id="inspector" class="hidden">
@@ -89,13 +89,28 @@
       </div>
 
       <div id="new-dialog" class="modal hidden">
-        <div class="modal-card">
+        <div class="modal-card wide">
           <div class="modal-head">
             <h2>Start a new tower</h2>
             <button id="new-cancel" title="Cancel">✕</button>
           </div>
-          <p class="dim">Choose a difficulty. Your current save stays until the new tower is saved over it.</p>
+          <p class="dim">Free build, a rescue scenario, or today's daily challenge. Your current save stays until a new run is saved over it.</p>
+          <h3 class="dlg-section">Free build</h3>
           <div id="new-presets"></div>
+          <h3 class="dlg-section">Scenarios</h3>
+          <div id="new-scenarios"></div>
+          <h3 class="dlg-section">Daily challenge</h3>
+          <div id="new-daily"></div>
+        </div>
+      </div>
+
+      <div id="daily-dialog" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>Daily challenge</h2>
+            <button id="daily-dismiss" title="Close">✕</button>
+          </div>
+          <div id="daily-dialog-body"></div>
         </div>
       </div>
     </div>

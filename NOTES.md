@@ -126,10 +126,60 @@ reload the running game page (inject via a same-origin non-game page first).
 - Emoji glyphs avoided in new UI (font-poor environments render tofu): "Heat"
   and "Stats" are text buttons.
 
+## M3 — Scenarios & daily challenge (2026-12-12)
+
+- **Scenarios** (`src/sim/scenarios.ts`): data-driven `ScenarioDef` = {id, name,
+  tagline, description, difficulty, seed, constraints, setup(state), objectives}.
+  Constraints (`maxFloor`, `forbid`, `noEvents`) are enforced in `tower.ts`
+  `canBuild`/`placeElevator` (one-way import: tower → scenarios, never back).
+  `checkScenario` runs at day rollover; all objectives done → `flags.won`.
+  Four rescue scenarios: **No Way In** (lobby gone, reopen the tower),
+  **The Bottleneck** (one shaft, sixteen floors), **Broke Back** (half-built
+  tower, ledger in the red), **Low Rise** (council caps height at floor 10,
+  express banned; earn 2★ under the cap).
+- **Broke Back tuning**: the original setup (cash 2500 over a full 36-cell
+  office + 30-cell condo tower) bled −950/day and died to the bankruptcy clock
+  every time. Retuned to a half-built tower (condos 1–4, one office floor,
+  2-car shaft) with cash 2500: now wins on day ~30 with genuine red-ink days
+  (clock ~5 days) before the snowball takes over. Underground treasure loot
+  (25% × $20–50k on basement builds) can sweeten a run but is not load-bearing.
+- **Low Rise tuning**: a greedy "fill condos above a cash threshold" player
+  stalls (income is capped by resCap, so condos trickle and residents freeze).
+  The winning line is a reserve-aware state machine: offices + condos on the
+  first two floors, then amenity scaling once pop > 200 (VIPs need demandMet
+  ≥ 0.45), extra cars for waits (VIPs need avgWait ≤ 25), and a one-cell-a-day
+  condo trickle while comfortably above a $2.5k reserve. Wins day ~123.
+- **Daily challenge** (`src/sim/daily.ts`): `dailySeed` = FNV-1a of the UTC
+  date; `generateDailyTower` builds a seeded starting tower; 30-day scored run
+  (`DAILY_DAYS`). Score = max(0, round(cash/50 + pop×8 + stars×400 +
+  demandMet×250 + served/8 − stress×4)). Share code `SD1.<yyyymmdd>.<score>.<fnv4>`
+  with a tamper check; `parseDailyHash` reads `#d=`. When a daily run ends,
+  `main.ts` rewrites the URL to `#d=<code>` so the result itself is shareable;
+  an incoming hash opens a challenge dialog ("Play this day" / "Not now").
+- **Mode-aware advance()**: `noEvents` scenarios skip `checkDayEvents`;
+  scenario/daily runs run `checkScenario` instead of the goal ladder/win check;
+  daily runs end at the day limit with a score notice. `types.ts` gains
+  additive `scenario` / `daily` fields, defaulted to null in `loadGame`
+  (SAVE_VERSION stays 1 — M2 saves migrate silently).
+- **UI**: new-game dialog is now three sections (Free build presets /
+  Scenarios / Daily) via a `NewGameAction` union replacing `onNewGame(difficulty)`;
+  sidebar objectives panel is mode-aware ("Scenario" objectives list or
+  "Daily challenge" day bar + live score); status bar shows day X/30 in daily
+  mode; scenario-complete and daily-result overlays (score, breakdown table,
+  share code + Copy with clipboard fallback); Escape closes both dialogs.
+- Verified: 89/89 tests (`tests/m3.test.ts` 24 unit + `tests/m3-balance.test.ts`
+  4 scripted competent players — every scenario winnable, no bankruptcy),
+  `tsc` clean. Headless Chromium (shots 13–17): new dialog sections, scenario
+  start + objectives, daily start + day counter, forced day-31 end → result
+  overlay + share URL, incoming `#d=` invite dialog, tampered code rejected
+  with a toast, 0 console errors.
+
 ## To-do
 
-- [ ] M3+: scenarios/dailies, green tower, seasons, blueprint sharing,
-      visible walking agents (M7), campaign themes.
+- [ ] M4+: green tower, seasons/events, blueprint sharing, campaign themes,
+      visible walking agents (M7).
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
+- [ ] Daily leaderboard is honor-system only (share codes, no backend). Fine
+      for now; a real ladder needs a server, which the project rules exclude.

@@ -144,6 +144,20 @@ export interface Notice {
   text: string;
 }
 
+// Scenario runs (M3): which scenario, and which objectives are done. The
+// scenario definition itself lives in scenarios.ts (pure data, not saved).
+export interface ScenarioState {
+  id: string;
+  done: string[];
+}
+
+// Daily challenge runs (M3): the UTC date the seed comes from and the run
+// length in days. Everyone playing the same date gets an identical start.
+export interface DailyState {
+  date: string; // YYYY-MM-DD
+  days: number;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -172,6 +186,8 @@ export interface GameState {
   beaconBuilt: boolean;
   history: DayRecord[]; // daily snapshots for the stats dashboard (M2)
   goalsDone: string[]; // ids of completed goal-ladder entries (M2)
+  scenario: ScenarioState | null; // active scenario run (M3; null = free build)
+  daily: DailyState | null; // active daily challenge run (M3; null = free build)
   notices: Notice[]; // drained by the UI each frame
 }
 

@@ -1,8 +1,11 @@
 import { FACILITIES, def } from "../sim/defs";
 import { computeComplaints } from "../sim/complaints";
+import { DAILY_DAYS, dailyScore, encodeShareCode, todayUTC } from "../sim/daily";
 import { DIFFICULTIES, type Difficulty } from "../sim/difficulty";
 import { payRansom, trustSecurity } from "../sim/events";
-import { GOALS, currentGoal } from "../sim/goals";
+import { GOALS, currentGoal, type Goal } from "../sim/goals";
+import { SCENARIOS, scenarioById } from "../sim/scenarios";
+import { dayOf } from "../sim/tenants";
 import { TICKS_PER_DAY, type GameState } from "../sim/types";
 import { facilityColor } from "../render/palette";
 import { refreshStats, toggleStats } from "./stats";
@@ -17,11 +20,17 @@ export type Tool =
   | { kind: "facility"; id: string }
   | { kind: "elevator"; ekind: "standard" | "express" };
 
+// What "New" resolves to: a free-build run, a scenario, or a daily challenge.
+export type NewGameAction =
+  | { mode: "free"; difficulty: Difficulty }
+  | { mode: "scenario"; id: string }
+  | { mode: "daily"; date: string };
+
 export interface HudCallbacks {
   onTool(tool: Tool): void;
   onSpeed(speed: number): void; // 0 = paused
   onSave(): void;
-  onNewGame(difficulty: Difficulty): void;
+  onNewGame(action: NewGameAction): void;
   onPayRansom(): void;
   onTrustSecurity(): void;
   onCars(id: number, delta: number): void;
@@ -166,7 +175,7 @@ export class Hud {
     });
   }
 
-  // ---- new-game difficulty dialog (M2) ----
+  // ---- new-game dialog (M2 difficulties, M3 scenarios + daily) ----
 
   private buildNewDialog(): void {
     const wrap = $("new-presets");
@@ -179,13 +188,48 @@ export class Hud {
         `<span class="preset-meta">Start $${d.startCash.toLocaleString()} · events ×${d.eventMult} · demand ×${d.demandMult}</span>`;
       b.addEventListener("click", () => {
         this.hideNewDialog();
-        this.cb.onNewGame(d.id);
+        this.cb.onNewGame({ mode: "free", difficulty: d.id });
       });
       wrap.appendChild(b);
     }
+
+    const scWrap = $("new-scenarios");
+    for (const sc of SCENARIOS) {
+      const b = document.createElement("button");
+      b.className = "preset-btn";
+      b.innerHTML =
+        `<b>${sc.name}</b>` +
+        `<span class="dim">${sc.tagline}</span>` +
+        `<span class="preset-meta">${sc.objectives.length} objectives · ${DIFFICULTIES[sc.difficulty].name}</span>`;
+      b.title = sc.description;
+      b.addEventListener("click", () => {
+        this.hideNewDialog();
+        this.cb.onNewGame({ mode: "scenario", id: sc.id });
+      });
+      scWrap.appendChild(b);
+    }
+
+    const dailyWrap = $("new-daily");
+    const date = todayUTC();
+    const b = document.createElement("button");
+    b.className = "preset-btn";
+    b.innerHTML =
+      `<b>Today — ${date}</b>` +
+      `<span class="dim">Everyone gets the same tower. ${DAILY_DAYS} days, one score.</span>` +
+      `<span class="preset-meta">Seeded run · share your result</span>`;
+    b.addEventListener("click", () => {
+      this.hideNewDialog();
+      this.cb.onNewGame({ mode: "daily", date });
+    });
+    dailyWrap.appendChild(b);
+
     $("new-cancel").addEventListener("click", () => this.hideNewDialog());
     $("new-dialog").addEventListener("click", (e) => {
       if (e.target === $("new-dialog")) this.hideNewDialog();
+    });
+    $("daily-dismiss").addEventListener("click", () => this.hideDailyDialog());
+    $("daily-dialog").addEventListener("click", (e) => {
+      if (e.target === $("daily-dialog")) this.hideDailyDialog();
     });
   }
 
@@ -195,6 +239,42 @@ export class Hud {
 
   private hideNewDialog(): void {
     $("new-dialog").classList.add("hidden");
+  }
+
+  // Incoming challenge from a URL hash (#d=SD1.… or #d=YYYY-MM-DD).
+  showDailyInvite(opts: { date: string; score?: number }): void {
+    const body = $("daily-dialog-body");
+    body.innerHTML = "";
+    const p = document.createElement("p");
+    if (opts.score !== undefined) {
+      p.innerHTML =
+        `A daily result for <b>${opts.date}</b>: <b>${opts.score.toLocaleString()} points</b> (checksum OK). ` +
+        `Same tower for everyone — think you can beat it?`;
+    } else {
+      p.innerHTML =
+        `You're invited to the <b>${opts.date}</b> daily challenge. ` +
+        `Same tower for everyone — ${DAILY_DAYS} days, one score.`;
+    }
+    body.appendChild(p);
+    const row = document.createElement("div");
+    row.className = "dlg-actions";
+    const play = document.createElement("button");
+    play.textContent = "Play this day";
+    play.className = "primary";
+    play.addEventListener("click", () => {
+      this.hideDailyDialog();
+      this.cb.onNewGame({ mode: "daily", date: opts.date });
+    });
+    const no = document.createElement("button");
+    no.textContent = "Not now";
+    no.addEventListener("click", () => this.hideDailyDialog());
+    row.append(play, no);
+    body.appendChild(row);
+    $("daily-dialog").classList.remove("hidden");
+  }
+
+  private hideDailyDialog(): void {
+    $("daily-dialog").classList.add("hidden");
   }
 
   // ---- per-frame update ----
@@ -248,19 +328,79 @@ export class Hud {
     }
   }
 
-  // ---- goal ladder panel (M2) ----
+  // ---- objectives panel (M2 goal ladder; M3 scenario/daily modes) ----
 
   private goalsSig = "";
 
   private updateGoals(s: GameState): void {
+    const title = $("goals-title");
+    const body = $("goals-body");
+
+    if (s.scenario) {
+      const def = scenarioById(s.scenario.id);
+      if (!def) return;
+      title.textContent = "Scenario";
+      const sig = `scen:${def.id}|${s.scenario.done.join(",")}`;
+      if (sig === this.goalsSig) return;
+      this.goalsSig = sig;
+      body.innerHTML = "";
+      this.renderObjectives(body, def.objectives, s.scenario.done, s);
+      return;
+    }
+
+    if (s.daily) {
+      title.textContent = "Daily challenge";
+      const day = Math.min(dayOf(s), s.daily.days);
+      const score = dailyScore(s);
+      const sig = `daily:${s.daily.date}|${day}|${Math.round(score / 25)}`;
+      if (sig === this.goalsSig) return;
+      this.goalsSig = sig;
+      body.innerHTML = "";
+      const head = document.createElement("div");
+      head.className = "goal current";
+      const headTxt = document.createElement("div");
+      headTxt.className = "goal-head";
+      headTxt.innerHTML = `<b>${s.daily.date}</b>&nbsp;· day ${day} of ${s.daily.days}`;
+      head.appendChild(headTxt);
+      const bar = document.createElement("div");
+      bar.className = "bar goal-bar";
+      const fill = document.createElement("span");
+      fill.style.width = `${Math.round((day / s.daily.days) * 100)}%`;
+      fill.style.background = "var(--accent)";
+      bar.appendChild(fill);
+      const scoreLine = document.createElement("div");
+      scoreLine.className = "dim goal-progress";
+      scoreLine.textContent = `Score so far: ${score.toLocaleString()}`;
+      const hint = document.createElement("div");
+      hint.className = "dim complaint-hint";
+      hint.textContent =
+        "Bank, population, stars and needs build the score; stress drags it down. " +
+        "The run ends automatically on the final day.";
+      head.append(bar, scoreLine, hint);
+      body.appendChild(head);
+      return;
+    }
+
+    title.textContent = "Goals";
     const cur = currentGoal(s);
     const sig = s.goalsDone.join(",") + "|" + (cur?.id ?? "");
     if (sig === this.goalsSig) return;
     this.goalsSig = sig;
-    const body = $("goals-body");
     body.innerHTML = "";
-    for (const g of GOALS) {
-      const done = s.goalsDone.includes(g.id);
+    this.renderObjectives(body, GOALS, s.goalsDone, s);
+  }
+
+  // Shared renderer for the goal ladder and scenario objectives: done entries
+  // collapse, the first unsatisfied one expands with progress + hint.
+  private renderObjectives(
+    body: HTMLElement,
+    objectives: Goal[],
+    doneIds: string[],
+    s: GameState,
+  ): void {
+    const cur = objectives.find((o) => !doneIds.includes(o.id));
+    for (const g of objectives) {
+      const done = doneIds.includes(g.id);
       const isCur = cur?.id === g.id;
       const el = document.createElement("div");
       el.className = "goal" + (done ? " done" : isCur ? " current" : "");
@@ -307,7 +447,7 @@ export class Hud {
 
   private updateStatus(s: GameState): void {
     const day = Math.floor(s.tick / TICKS_PER_DAY) + 1;
-    $("st-day").textContent = String(day);
+    $("st-day").textContent = s.daily ? `${Math.min(day, s.daily.days)}/${s.daily.days}` : String(day);
     const mins = (s.tick % TICKS_PER_DAY) * 30;
     const hh = String(Math.floor((6 + mins / 60) % 24)).padStart(2, "0");
     const mm = String(mins % 60).padStart(2, "0");
@@ -481,30 +621,145 @@ export class Hud {
   private updateOverlay(s: GameState): void {
     const ov = $("overlay");
     const card = $("overlay-card");
-    const key = s.flags.won ? "won" : s.flags.over ? "over" : "";
+    let key = "";
+    if (s.daily && s.flags.over) key = "daily";
+    else if (s.flags.won) key = s.scenario ? `scenario:${s.scenario.id}` : "won";
+    else if (s.flags.over) key = "over";
     if (key === this.overlayKey) return; // don't rebuild while shown
     this.overlayKey = key;
-    if (key === "won") {
+
+    if (key === "daily") {
+      ov.classList.remove("hidden");
+      this.buildDailyResult(card, s);
+    } else if (key.startsWith("scenario:")) {
+      const def = scenarioById(key.slice("scenario:".length));
+      ov.classList.remove("hidden");
+      card.innerHTML =
+        `<h1>Scenario complete</h1><p><b>${def?.name ?? "Scenario"}</b> — every objective met. ` +
+        `Final cash $${Math.round(s.cash).toLocaleString()} · ${Math.round(s.people.residents + s.people.workers).toLocaleString()} tenants · ${s.stars}★.</p>`;
+      const b = document.createElement("button");
+      b.textContent = "Start a new run";
+      b.addEventListener("click", () => this.showNewDialog());
+      card.appendChild(b);
+    } else if (key === "won") {
       ov.classList.remove("hidden");
       card.innerHTML =
         "<h1>🏆 The Beacon shines</h1><p>Your 5★ tower crowns the skyline. Skyrise is complete — " +
         `you served ${Math.round(s.lifetime.served).toLocaleString()} visits and earned $${Math.round(s.lifetime.earned).toLocaleString()}.</p>`;
       const b = document.createElement("button");
       b.textContent = "Build a new tower";
-      b.addEventListener("click", () => this.cb.onNewGame(s.difficulty));
+      b.addEventListener("click", () => this.showNewDialog());
       card.appendChild(b);
-    } else if (s.flags.over) {
+    } else if (key === "over") {
       ov.classList.remove("hidden");
       card.innerHTML =
         "<h1>Bankrupt</h1><p>Thirty days in the red and the bank took the tower. " +
         "Watch upkeep — empty facilities still cost money every day.</p>";
       const b = document.createElement("button");
       b.textContent = "Try again";
-      b.addEventListener("click", () => this.cb.onNewGame(s.difficulty));
+      b.addEventListener("click", () => this.showNewDialog());
       card.appendChild(b);
     } else {
       ov.classList.add("hidden");
     }
+  }
+
+  // Daily-challenge result card: score, breakdown, share code (M3).
+  private buildDailyResult(card: HTMLElement, s: GameState): void {
+    const date = s.daily?.date ?? "";
+    const bankrupt = s.bankruptDays >= 30;
+    card.innerHTML = "";
+    const h1 = document.createElement("h1");
+    h1.textContent = bankrupt ? `Bankrupt — ${date}` : `Challenge complete — ${date}`;
+    card.appendChild(h1);
+    const blurb = document.createElement("p");
+    blurb.textContent = bankrupt
+      ? "The run ended early: thirty days in the red. Here's what the tower was worth anyway."
+      : "Thirty days up. Here's the final tally.";
+    card.appendChild(blurb);
+
+    const score = dailyScore(s);
+    const big = document.createElement("div");
+    big.className = "daily-score";
+    big.textContent = score.toLocaleString();
+    card.appendChild(big);
+    const cap = document.createElement("div");
+    cap.className = "dim daily-score-cap";
+    cap.textContent = "points";
+    card.appendChild(cap);
+
+    const pop = Math.round(s.people.residents + s.people.workers);
+    const rows: [string, number][] = [
+      ["Cash", Math.round(s.cash / 50)],
+      [`Population (${pop.toLocaleString()})`, pop * 8],
+      [`Stars (${s.stars})`, s.stars * 400],
+      [`Needs met (${Math.round(s.demandMet * 100)}%)`, Math.round(s.demandMet * 250)],
+      [`Visits served (${Math.round(s.lifetime.served).toLocaleString()})`, Math.round(s.lifetime.served / 8)],
+      [`Stress (${Math.round(s.people.stress)})`, -Math.round(s.people.stress * 4)],
+    ];
+    const table = document.createElement("table");
+    table.className = "stats-table daily-breakdown";
+    for (const [label, v] of rows) {
+      const tr = table.insertRow();
+      const td1 = tr.insertCell();
+      td1.textContent = label;
+      const td2 = tr.insertCell();
+      td2.className = "num";
+      td2.textContent = (v >= 0 ? "+" : "−") + Math.abs(v).toLocaleString();
+      if (v < 0) td2.style.color = "var(--bad)";
+    }
+    card.appendChild(table);
+
+    const code = encodeShareCode(date, score);
+    const codeWrap = document.createElement("div");
+    codeWrap.className = "daily-share";
+    const codeEl = document.createElement("code");
+    codeEl.textContent = code;
+    codeWrap.appendChild(codeEl);
+    const copy = document.createElement("button");
+    copy.textContent = "Copy share link";
+    copy.addEventListener("click", () => {
+      const url = `${location.origin}${location.pathname}#d=${code}`;
+      this.copyText(url, `Challenge link for ${date} copied.`);
+    });
+    codeWrap.appendChild(copy);
+    card.appendChild(codeWrap);
+
+    const actions = document.createElement("div");
+    actions.className = "dlg-actions";
+    const again = document.createElement("button");
+    again.textContent = "Play this day again";
+    again.addEventListener("click", () => this.cb.onNewGame({ mode: "daily", date }));
+    const menu = document.createElement("button");
+    menu.textContent = "New run";
+    menu.addEventListener("click", () => this.showNewDialog());
+    actions.append(again, menu);
+    card.appendChild(actions);
+  }
+
+  private copyText(text: string, okMsg: string): void {
+    const done = () => this.toast(okMsg, "good");
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => this.fallbackCopy(text, okMsg));
+    } else {
+      this.fallbackCopy(text, okMsg);
+    }
+  }
+
+  private fallbackCopy(text: string, okMsg: string): void {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      this.toast(okMsg, "good");
+    } catch {
+      this.toast("Copy failed — select the code manually.", "bad");
+    }
+    ta.remove();
   }
 
   toast(text: string, kind: "info" | "good" | "bad" = "info"): void {

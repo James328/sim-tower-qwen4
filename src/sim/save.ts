@@ -27,6 +27,9 @@ export function loadGame(): GameState | null {
     s.difficulty = s.difficulty ?? DEFAULT_DIFFICULTY;
     s.history = Array.isArray(s.history) ? s.history : [];
     s.goalsDone = Array.isArray(s.goalsDone) ? s.goalsDone : [];
+    // M3 additive fields: free-build runs predate scenarios/dailies.
+    s.scenario = s.scenario ?? null;
+    s.daily = s.daily ?? null;
     return s;
   } catch {
     return null;
