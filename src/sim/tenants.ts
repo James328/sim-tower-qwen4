@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { difficultyDef } from "./difficulty";
 import { TICKS_PER_DAY, type GameState } from "./types";
 
 // Aggregate tenant model (M1): no individual agents yet — population is
@@ -122,11 +123,13 @@ export function computeDemand(state: GameState): DemandReport {
     }
   }
 
+  const demandMult = difficultyDef(state).demandMult;
   for (const kind of Object.keys(DEMAND_PER_PERSON)) {
     const per = DEMAND_PER_PERSON[kind];
-    const demand = kind === "health" || kind === "clean" || kind === "waste" || kind === "parking"
-      ? base * per + state.people.visitors * per * 0.3
-      : base * per;
+    const demand =
+      (kind === "health" || kind === "clean" || kind === "waste" || kind === "parking"
+        ? base * per + state.people.visitors * per * 0.3
+        : base * per) * demandMult;
     const sup = supply[kind] ?? 0;
     const met = demand <= 0 ? 1 : Math.min(1, sup / demand);
     byKind[kind] = { demand, supply: sup, met };
@@ -157,7 +160,7 @@ export function updateTenants(state: GameState): void {
 
   const waitFrac = Math.min(1, state.avgWaitEwma / 30);
   const stressTarget =
-    100 * (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac);
+    100 * difficultyDef(state).stressMult * (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac);
   state.people.stress += (stressTarget - state.people.stress) * 0.03;
   state.people.stress = Math.max(0, Math.min(100, state.people.stress));
 

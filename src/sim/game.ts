@@ -1,6 +1,9 @@
 import { applyDay } from "./economy";
+import { DEFAULT_DIFFICULTY, difficultyDef, type Difficulty } from "./difficulty";
 import { ageRequests, generateRequests, stepElevators } from "./elevators";
 import { checkDayEvents } from "./events";
+import { recordDay } from "./history";
+import { checkGoals } from "./goals";
 import { checkWin } from "./progression";
 import { dayTenants, updateTenants } from "./tenants";
 import {
@@ -13,15 +16,15 @@ import {
 // The tick orchestrator: one call to advance(state) moves the world one tick
 // (30 game-minutes) and applies daily settlement on day rollovers.
 
-export const START_CASH = 30000;
-
-export function newGame(seed: number): GameState {
+export function newGame(seed: number, difficulty: Difficulty = DEFAULT_DIFFICULTY): GameState {
+  const diff = difficultyDef({ difficulty });
   return {
     version: SAVE_VERSION,
     seed: seed >>> 0,
     rngS: (seed >>> 0) ^ 0x9e3779b9, // decorrelate from the seed itself
+    difficulty: diff.id,
     tick: 0,
-    cash: START_CASH,
+    cash: diff.startCash,
     stars: 1,
     people: { residents: 0, workers: 0, guests: 0, visitors: 0, stress: 10 },
     floors: {},
@@ -41,6 +44,8 @@ export function newGame(seed: number): GameState {
     flags: { won: false, over: false },
     builtTypes: [],
     beaconBuilt: false,
+    history: [],
+    goalsDone: [],
     notices: [],
   };
 }
@@ -56,11 +61,14 @@ export function advance(state: GameState): void {
   stepElevators(state);
   updateTenants(state);
 
-  // Day rollover: settle money, grow tenants, roll events, check progression.
+  // Day rollover: settle money, grow tenants, snapshot history, roll events,
+  // check progression and the goal ladder.
   if (state.tick % TICKS_PER_DAY === 0) {
     applyDay(state);
     dayTenants(state);
+    recordDay(state);
     checkDayEvents(state);
+    checkGoals(state);
     checkWin(state);
   }
 }

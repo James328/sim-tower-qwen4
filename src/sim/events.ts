@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { difficultyDef } from "./difficulty";
 import { countCells, maxBuiltFloor } from "./tower";
 import { makeRng, nextChance, nextInt, nextRange } from "./rng";
 import { starReady } from "./progression";
@@ -46,7 +47,8 @@ function evaluateVip(state: GameState, rng: ReturnType<typeof makeRng>): void {
   if (failures.length === 0) {
     state.stars++;
     state.vip = { announceDay: day, visitDay: day, phase: "done", result: "pass" };
-    state.vipCooldownUntilDay = day + 8;
+    // Higher difficulty = VIPs circle more often (shorter cooldown).
+    state.vipCooldownUntilDay = day + Math.max(2, Math.round(8 / difficultyDef(state).eventMult));
     state.notices.push({
       kind: "star",
       text: `The VIP was impressed! Your tower is now ${state.stars}★ — new facilities unlocked.`,
@@ -60,7 +62,7 @@ function evaluateVip(state: GameState, rng: ReturnType<typeof makeRng>): void {
       result: "fail",
       hint,
     };
-    state.vipCooldownUntilDay = day + 4;
+    state.vipCooldownUntilDay = day + Math.max(2, Math.round(4 / difficultyDef(state).eventMult));
     state.notices.push({ kind: "bad", text: `The VIP left unimpressed: ${hint}. Fix it and try again.` });
   }
 }
@@ -74,7 +76,8 @@ function checkBomb(state: GameState, day: number, rng: ReturnType<typeof makeRng
     return;
   }
   // New threat: only once the tower is established, at most one at a time.
-  if (!state.bomb && maxBuiltFloor(state) >= 5 && nextChance(rng, 0.015)) {
+  // Difficulty scales how often threats roll.
+  if (!state.bomb && maxBuiltFloor(state) >= 5 && nextChance(rng, Math.min(0.4, 0.015 * difficultyDef(state).eventMult))) {
     const top = maxBuiltFloor(state);
     const floor = nextRange(rng, 1, top);
     const payCost = 12000 + 800 * countBuiltCells(state);

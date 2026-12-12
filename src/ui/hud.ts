@@ -1,7 +1,11 @@
 import { FACILITIES, def } from "../sim/defs";
+import { computeComplaints } from "../sim/complaints";
+import { DIFFICULTIES, type Difficulty } from "../sim/difficulty";
 import { payRansom, trustSecurity } from "../sim/events";
+import { GOALS, currentGoal } from "../sim/goals";
 import { TICKS_PER_DAY, type GameState } from "../sim/types";
 import { facilityColor } from "../render/palette";
+import { refreshStats, toggleStats } from "./stats";
 
 // DOM heads-up display: status bar, tool/palette buttons, elevator inspector,
 // event banners, toasts and the win/lose overlay. All simulation actions go
@@ -17,7 +21,7 @@ export interface HudCallbacks {
   onTool(tool: Tool): void;
   onSpeed(speed: number): void; // 0 = paused
   onSave(): void;
-  onNew(): void;
+  onNewGame(difficulty: Difficulty): void;
   onPayRansom(): void;
   onTrustSecurity(): void;
   onCars(id: number, delta: number): void;
@@ -39,12 +43,16 @@ export class Hud {
   private toolButtons = new Map<string, HTMLButtonElement>();
   private toasts: { el: HTMLDivElement; until: number }[] = [];
   private bannerKey = "";
+  private heatmapOn = false;
+  private heatBtn: HTMLButtonElement | null = null;
+  private lastState: GameState | null = null;
 
   constructor(cb: HudCallbacks) {
     this.cb = cb;
     this.buildTools();
     this.buildPalette();
     this.bindStatusButtons();
+    this.buildNewDialog();
   }
 
   get currentTool(): Tool {
@@ -52,6 +60,14 @@ export class Hud {
   }
   get currentSpeed(): number {
     return this.speed;
+  }
+  get heatmap(): boolean {
+    return this.heatmapOn;
+  }
+
+  toggleHeatmap(): void {
+    this.heatmapOn = !this.heatmapOn;
+    this.heatBtn?.classList.toggle("active", this.heatmapOn);
   }
 
   private setTool(tool: Tool): void {
@@ -76,6 +92,12 @@ export class Hud {
       wrap.appendChild(b);
       this.toolButtons.set(d.key, b);
     }
+    // View toggle (not a build tool): per-floor wait-time heatmap.
+    this.heatBtn = document.createElement("button");
+    this.heatBtn.textContent = "Heat";
+    this.heatBtn.title = "Wait-time heatmap (H)";
+    this.heatBtn.addEventListener("click", () => this.toggleHeatmap());
+    wrap.appendChild(this.heatBtn);
     this.refreshToolButtons();
   }
 
@@ -138,18 +160,149 @@ export class Hud {
       });
     }
     $("btn-save").addEventListener("click", () => this.cb.onSave());
-    $("btn-new").addEventListener("click", () => this.cb.onNew());
+    $("btn-new").addEventListener("click", () => this.showNewDialog());
+    $("btn-stats").addEventListener("click", () => {
+      if (this.lastState) toggleStats(this.lastState);
+    });
+  }
+
+  // ---- new-game difficulty dialog (M2) ----
+
+  private buildNewDialog(): void {
+    const wrap = $("new-presets");
+    for (const d of Object.values(DIFFICULTIES)) {
+      const b = document.createElement("button");
+      b.className = "preset-btn";
+      b.innerHTML =
+        `<b>${d.name}</b>` +
+        `<span class="dim">${d.blurb}</span>` +
+        `<span class="preset-meta">Start $${d.startCash.toLocaleString()} · events ×${d.eventMult} · demand ×${d.demandMult}</span>`;
+      b.addEventListener("click", () => {
+        this.hideNewDialog();
+        this.cb.onNewGame(d.id);
+      });
+      wrap.appendChild(b);
+    }
+    $("new-cancel").addEventListener("click", () => this.hideNewDialog());
+    $("new-dialog").addEventListener("click", (e) => {
+      if (e.target === $("new-dialog")) this.hideNewDialog();
+    });
+  }
+
+  private showNewDialog(): void {
+    $("new-dialog").classList.remove("hidden");
+  }
+
+  private hideNewDialog(): void {
+    $("new-dialog").classList.add("hidden");
   }
 
   // ---- per-frame update ----
 
   update(state: GameState, selectedUnit: number | null): void {
+    this.lastState = state;
     this.updateStatus(state);
     this.updatePaletteLocks(state);
     this.updateBanners(state);
+    this.updateComplaints(state);
+    this.updateGoals(state);
     this.updateInspector(state, selectedUnit);
     this.drainNotices(state);
     this.updateOverlay(state);
+    refreshStats(state);
+  }
+
+  // ---- tenant mood panel (M2) ----
+
+  private complaintsSig = "";
+
+  private updateComplaints(s: GameState): void {
+    const list = computeComplaints(s);
+    const sig = list.map((c) => c.id + c.severity).join("|");
+    if (sig === this.complaintsSig) return;
+    this.complaintsSig = sig;
+    const body = $("complaints-body");
+    body.innerHTML = "";
+    if (list.length === 0) {
+      const p = document.createElement("p");
+      p.className = "dim";
+      p.textContent = "All quiet — for now.";
+      body.appendChild(p);
+      return;
+    }
+    for (const c of list) {
+      const el = document.createElement("div");
+      el.className = `complaint ${c.severity}`;
+      const icon = document.createElement("span");
+      icon.className = "complaint-icon";
+      icon.textContent = c.severity === "bad" ? "✖" : "⚠";
+      const txt = document.createElement("div");
+      const main = document.createElement("div");
+      main.textContent = c.text;
+      const hint = document.createElement("div");
+      hint.className = "dim complaint-hint";
+      hint.textContent = c.hint;
+      txt.append(main, hint);
+      el.append(icon, txt);
+      body.appendChild(el);
+    }
+  }
+
+  // ---- goal ladder panel (M2) ----
+
+  private goalsSig = "";
+
+  private updateGoals(s: GameState): void {
+    const cur = currentGoal(s);
+    const sig = s.goalsDone.join(",") + "|" + (cur?.id ?? "");
+    if (sig === this.goalsSig) return;
+    this.goalsSig = sig;
+    const body = $("goals-body");
+    body.innerHTML = "";
+    for (const g of GOALS) {
+      const done = s.goalsDone.includes(g.id);
+      const isCur = cur?.id === g.id;
+      const el = document.createElement("div");
+      el.className = "goal" + (done ? " done" : isCur ? " current" : "");
+      const head = document.createElement("div");
+      head.className = "goal-head";
+      const mark = document.createElement("span");
+      mark.className = "goal-mark";
+      mark.textContent = done ? "✓" : isCur ? "▶" : "·";
+      const title = document.createElement("span");
+      title.textContent = g.title;
+      head.append(mark, title);
+      el.appendChild(head);
+      if (isCur) {
+        const desc = document.createElement("div");
+        desc.className = "goal-desc";
+        desc.textContent = g.desc;
+        el.appendChild(desc);
+        if (g.progress) {
+          const [have, need] = g.progress(s);
+          const frac = g.invert
+            ? have <= need
+              ? 1
+              : Math.max(0, 1 - (have - need) / need)
+            : Math.min(1, have / need);
+          const bar = document.createElement("div");
+          bar.className = "bar goal-bar";
+          const fill = document.createElement("span");
+          fill.style.width = `${Math.round(frac * 100)}%`;
+          fill.style.background = frac >= 0.999 ? "var(--good)" : frac >= 0.5 ? "var(--warn)" : "var(--bad)";
+          bar.appendChild(fill);
+          const lbl = document.createElement("div");
+          lbl.className = "dim goal-progress";
+          lbl.textContent = `${have.toLocaleString()} / ${need.toLocaleString()}`;
+          el.append(bar, lbl);
+        }
+        const hint = document.createElement("div");
+        hint.className = "dim complaint-hint";
+        hint.textContent = g.hint;
+        el.appendChild(hint);
+      }
+      body.appendChild(el);
+    }
   }
 
   private updateStatus(s: GameState): void {
@@ -338,7 +491,7 @@ export class Hud {
         `you served ${Math.round(s.lifetime.served).toLocaleString()} visits and earned $${Math.round(s.lifetime.earned).toLocaleString()}.</p>`;
       const b = document.createElement("button");
       b.textContent = "Build a new tower";
-      b.addEventListener("click", () => this.cb.onNew());
+      b.addEventListener("click", () => this.cb.onNewGame(s.difficulty));
       card.appendChild(b);
     } else if (s.flags.over) {
       ov.classList.remove("hidden");
@@ -347,7 +500,7 @@ export class Hud {
         "Watch upkeep — empty facilities still cost money every day.</p>";
       const b = document.createElement("button");
       b.textContent = "Try again";
-      b.addEventListener("click", () => this.cb.onNew());
+      b.addEventListener("click", () => this.cb.onNewGame(s.difficulty));
       card.appendChild(b);
     } else {
       ov.classList.add("hidden");

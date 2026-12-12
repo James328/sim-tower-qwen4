@@ -3,6 +3,8 @@
 // daily-challenge seeds are trivial to serialize. The simulation lives in
 // sim/*.ts and mutates GameState deterministically.
 
+import type { Difficulty } from "./difficulty";
+
 export const TICKS_PER_DAY = 48; // one tick = 30 game-minutes
 export const MIN_FLOOR = -9; // deepest basement
 export const MAX_FLOOR = 100; // highest above-ground floor
@@ -121,6 +123,22 @@ export interface DayStats {
   movedOut: number;
 }
 
+// One entry per settled day, for the stats dashboard (M2). Capped in length
+// by recordDay() so saves stay small.
+export interface DayRecord {
+  day: number;
+  cash: number;
+  income: number;
+  upkeep: number;
+  residents: number;
+  workers: number;
+  stress: number; // 0..100
+  demandMet: number; // 0..1
+  waitEwma: number; // ticks
+  movedIn: number;
+  movedOut: number;
+}
+
 export interface Notice {
   kind: "info" | "good" | "bad" | "star" | "win" | "over";
   text: string;
@@ -130,6 +148,7 @@ export interface GameState {
   version: number;
   seed: number;
   rngS: number; // serialized RNG state
+  difficulty: Difficulty; // M2 presets (old saves default to "normal")
   tick: number;
   cash: number;
   stars: number; // 1..5
@@ -151,6 +170,8 @@ export interface GameState {
   flags: { won: boolean; over: boolean };
   builtTypes: string[]; // distinct facility ids ever built (variety metric)
   beaconBuilt: boolean;
+  history: DayRecord[]; // daily snapshots for the stats dashboard (M2)
+  goalsDone: string[]; // ids of completed goal-ladder entries (M2)
   notices: Notice[]; // drained by the UI each frame
 }
 

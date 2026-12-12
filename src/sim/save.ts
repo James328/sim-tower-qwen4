@@ -1,3 +1,4 @@
+import { DEFAULT_DIFFICULTY } from "./difficulty";
 import { SAVE_VERSION, type GameState } from "./types";
 
 // Versioned localStorage saves. GameState is plain JSON-serializable data, so
@@ -22,6 +23,10 @@ export function loadGame(): GameState | null {
     s.requests = normalizeRequests(s.requests);
     s.waitByFloor = normalizeNumbers(s.waitByFloor);
     s.floors = normalizeFloors(s.floors);
+    // M2 additive fields: older saves simply lack them.
+    s.difficulty = s.difficulty ?? DEFAULT_DIFFICULTY;
+    s.history = Array.isArray(s.history) ? s.history : [];
+    s.goalsDone = Array.isArray(s.goalsDone) ? s.goalsDone : [];
     return s;
   } catch {
     return null;
