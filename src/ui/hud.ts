@@ -8,6 +8,8 @@ import { computeGreen, ecoTier } from "../sim/green";
 import { GOALS, currentGoal, type Goal } from "../sim/goals";
 import { SCENARIOS, scenarioById } from "../sim/scenarios";
 import { seasonOf } from "../sim/seasons";
+import { parseBlueprint } from "../sim/blueprint";
+import { loadGallery, removeFromGallery } from "../sim/gallery";
 import { dayOf } from "../sim/tenants";
 import { TICKS_PER_DAY, type GameState } from "../sim/types";
 import { facilityColor } from "../render/palette";
@@ -23,16 +25,19 @@ export type Tool =
   | { kind: "facility"; id: string }
   | { kind: "elevator"; ekind: "standard" | "express" };
 
-// What "New" resolves to: a free-build run, a scenario, or a daily challenge.
+// What "New" resolves to: a free-build run, a scenario, a daily challenge,
+// or a blueprint remix (M6).
 export type NewGameAction =
   | { mode: "free"; difficulty: Difficulty }
   | { mode: "scenario"; id: string }
-  | { mode: "daily"; date: string };
+  | { mode: "daily"; date: string }
+  | { mode: "blueprint"; code: string };
 
 export interface HudCallbacks {
   onTool(tool: Tool): void;
   onSpeed(speed: number): void; // 0 = paused
   onSave(): void;
+  onSaveBlueprint(): void; // capture the current design into the gallery
   onNewGame(action: NewGameAction): void;
   onPayRansom(): void;
   onTrustSecurity(): void;
@@ -173,6 +178,7 @@ export class Hud {
       });
     }
     $("btn-save").addEventListener("click", () => this.cb.onSave());
+    $("btn-blueprint").addEventListener("click", () => this.cb.onSaveBlueprint());
     $("btn-new").addEventListener("click", () => this.showNewDialog());
     $("btn-stats").addEventListener("click", () => {
       if (this.lastState) toggleStats(this.lastState);
@@ -227,6 +233,14 @@ export class Hud {
     });
     dailyWrap.appendChild(b);
 
+    // M6: blueprint gallery + paste-a-code loader.
+    this.renderBlueprintGallery();
+    $("bp-load").addEventListener("click", () => this.loadBlueprintFromInput());
+    $("bp-dismiss").addEventListener("click", () => this.hideBlueprintDialog());
+    $("bp-dialog").addEventListener("click", (e) => {
+      if (e.target === $("bp-dialog")) this.hideBlueprintDialog();
+    });
+
     $("new-cancel").addEventListener("click", () => this.hideNewDialog());
     $("new-dialog").addEventListener("click", (e) => {
       if (e.target === $("new-dialog")) this.hideNewDialog();
@@ -238,11 +252,95 @@ export class Hud {
   }
 
   private showNewDialog(): void {
+    this.renderBlueprintGallery();
     $("new-dialog").classList.remove("hidden");
   }
 
   private hideNewDialog(): void {
     $("new-dialog").classList.add("hidden");
+  }
+
+  // ---- blueprints (M6): local gallery + code loader ----
+
+  private renderBlueprintGallery(): void {
+    const wrap = $("new-blueprints");
+    wrap.innerHTML = "";
+    for (const e of loadGallery()) {
+      const row = document.createElement("div");
+      row.className = "bp-row";
+      const name = document.createElement("span");
+      name.className = "bp-name";
+      name.textContent = e.name;
+      name.title = e.code;
+      const date = document.createElement("span");
+      date.className = "bp-date";
+      date.textContent = e.date;
+      const load = document.createElement("button");
+      load.textContent = "Load";
+      load.addEventListener("click", () => {
+        this.hideNewDialog();
+        this.cb.onNewGame({ mode: "blueprint", code: e.code });
+      });
+      const copy = document.createElement("button");
+      copy.textContent = "Copy";
+      copy.addEventListener("click", () => {
+        void navigator.clipboard?.writeText(e.code);
+        this.toast("Blueprint code copied.", "good");
+      });
+      const del = document.createElement("button");
+      del.textContent = "Delete";
+      del.addEventListener("click", () => {
+        removeFromGallery(e.code);
+        this.renderBlueprintGallery();
+      });
+      row.append(name, date, load, copy, del);
+      wrap.appendChild(row);
+    }
+  }
+
+  private loadBlueprintFromInput(): void {
+    const input = $("bp-code") as HTMLInputElement;
+    const code = input.value.trim();
+    if (!code) return;
+    const parsed = parseBlueprint(code);
+    if (!parsed.ok) {
+      this.toast(parsed.msg, "bad");
+      return;
+    }
+    input.value = "";
+    this.hideNewDialog();
+    this.cb.onNewGame({ mode: "blueprint", code });
+  }
+
+  // Confirm-before-load dialog for blueprint links (#b=SB1....).
+  showBlueprintInvite(name: string, code: string): void {
+    const body = $("bp-dialog-body");
+    body.innerHTML = "";
+    const p = document.createElement("p");
+    p.append("Blueprint \"");
+    const b = document.createElement("b");
+    b.textContent = name;
+    p.append(b, "\" — load it as a fresh tower? Your current save stays until the new run is saved over it.");
+    body.appendChild(p);
+    const row = document.createElement("div");
+    row.className = "dlg-actions";
+    const load = document.createElement("button");
+    load.textContent = "Load blueprint";
+    load.className = "primary";
+    load.addEventListener("click", () => {
+      this.hideBlueprintDialog();
+      this.cb.onNewGame({ mode: "blueprint", code });
+    });
+    const no = document.createElement("button");
+    no.textContent = "Not now";
+    no.addEventListener("click", () => this.hideBlueprintDialog());
+    row.append(load, no);
+    body.appendChild(row);
+    $("bp-dialog").classList.remove("hidden");
+  }
+
+  private hideBlueprintDialog(): void {
+    $("bp-dialog").classList.add("hidden");
   }
 
   // Incoming challenge from a URL hash (#d=SD1.… or #d=YYYY-MM-DD).

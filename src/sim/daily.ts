@@ -130,7 +130,8 @@ export function dailyScore(s: GameState): number {
 
 // ---- share codes ----
 
-function fnv4(str: string): string {
+// Exported for the blueprint codes (M6): same tamper-evident checksum.
+export function fnv4(str: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);

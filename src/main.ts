@@ -1,5 +1,5 @@
 import { advance, newGame, startDaily, startScenario } from "./sim/game";
-import { encodeShareCode, isTamperedCode, parseDailyHash, dailyScore } from "./sim/daily";
+import { encodeShareCode, isTamperedCode, parseDailyHash, dailyScore, todayUTC } from "./sim/daily";
 import {
   build,
   canBuild,
@@ -11,6 +11,8 @@ import {
   toggleStop,
 } from "./sim/tower";
 import { loadGame, saveGame } from "./sim/save";
+import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
+import { saveToGallery } from "./sim/gallery";
 import { TICKS_PER_DAY, type GameState } from "./sim/types";
 import {
   CELL_H,
@@ -56,6 +58,20 @@ function startRun(action: NewGameAction): void {
     state = newGame(randomSeed(), action.difficulty);
   } else if (action.mode === "scenario") {
     state = startScenario(action.id) ?? state;
+  } else if (action.mode === "blueprint") {
+    const parsed = parseBlueprint(action.code);
+    if (!parsed.ok) {
+      hud.toast(parsed.msg, "bad");
+      return;
+    }
+    const s = newGame(randomSeed());
+    const applied = applyBlueprint(s, parsed.bp);
+    if (!applied.ok) {
+      hud.toast(applied.msg ?? "Blueprint could not be loaded.", "bad");
+      return;
+    }
+    state = s;
+    hud.toast(applied.msg ?? "Blueprint loaded.", "good");
   } else {
     state = startDaily(action.date);
   }
@@ -78,6 +94,15 @@ const hud = new Hud({
   onSave: () => {
     saveGame(state);
     hud.toast("Game saved.", "good");
+  },
+  onSaveBlueprint: () => {
+    // Capture the current design, keep it in the local gallery, and copy the
+    // code so it can be shared (honor system, like the daily share codes).
+    const name = `Tower ${todayUTC()}`;
+    const code = encodeBlueprint(captureBlueprint(state, name));
+    saveToGallery({ name, date: todayUTC(), code });
+    navigator.clipboard?.writeText(code).catch(() => {});
+    hud.toast("Design saved to your gallery — code copied.", "good");
   },
   onNewGame: (action) => startRun(action),
   onPayRansom: () => undefined, // handled inside the HUD via events.ts
@@ -114,6 +139,20 @@ function handleDailyHash(): void {
   hud.showDailyInvite(parsed);
 }
 handleDailyHash();
+
+// Incoming blueprint from the URL hash (#b=SB1....), M6.
+function handleBlueprintHash(): void {
+  const m = /^#b=(.+)$/.exec(location.hash);
+  if (!m) return;
+  const code = decodeURIComponent(m[1]);
+  const parsed = parseBlueprint(code);
+  if (!parsed.ok) {
+    hud.toast("That blueprint code doesn't check out — it may have been edited.", "bad");
+    return;
+  }
+  hud.showBlueprintInvite(parsed.bp.name, code);
+}
+handleBlueprintHash();
 
 // ---- canvas sizing ----
 

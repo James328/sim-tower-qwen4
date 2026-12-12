@@ -148,7 +148,7 @@ button:disabled:hover { border-color: #35455a; }
 /* ---- M2: modals (stats dashboard, new-game dialog) ---- */
 /* Same specificity trap as #overlay: the id-level display must be paired
    with .hidden or the modal would never hide. */
-#stats-modal.hidden, #new-dialog.hidden, #daily-dialog.hidden { display: none; }
+#stats-modal.hidden, #new-dialog.hidden, #daily-dialog.hidden, #bp-dialog.hidden { display: none; }
 .modal {
   position: fixed; inset: 0; background: rgba(8, 12, 18, 0.75);
   display: flex; align-items: center; justify-content: center; z-index: 30;
@@ -263,3 +263,20 @@ button:disabled:hover { border-color: #35455a; }
 .sys-head .dim { font-variant-numeric: tabular-nums; }
 .sys-bar { width: 100%; height: 7px; }
 .goal-progress { font-size: 11px; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+
+/* ---- M6: blueprint gallery ---- */
+#new-blueprints { display: flex; flex-direction: column; gap: 6px; }
+#new-blueprints:empty { display: none; }
+.bp-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  font-size: 13px; border: 1px solid #35455a; border-radius: 6px;
+}
+.bp-row .bp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-row .bp-date { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.bp-row button { padding: 3px 10px; font-size: 12px; }
+.bp-load-row { display: flex; gap: 8px; margin-top: 10px; }
+.bp-load-row input {
+  flex: 1; min-width: 0; padding: 7px 10px; font-size: 12px;
+  font-family: var(--mono, monospace); background: var(--panel);
+  color: var(--text); border: 1px solid #35455a; border-radius: 6px;
+}
