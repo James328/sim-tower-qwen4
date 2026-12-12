@@ -13,6 +13,7 @@ export const LABEL_W = 46; // left gutter for floor numbers
 
 export interface Camera {
   scrollY: number; // pixels; world y at the top of the viewport
+  zoom: number; // M7: canvas scale factor (touch pinch / ctrl+wheel)
 }
 
 export interface HoverInfo {

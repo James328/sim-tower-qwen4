@@ -13,6 +13,8 @@ import {
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
 import { saveToGallery } from "./sim/gallery";
+import { createAgentLayer, updateAgents, type AgentLayer } from "./sim/agents";
+import { UndoStack, restoreBuildSnapshot } from "./sim/undo";
 import { TICKS_PER_DAY, type GameState } from "./sim/types";
 import {
   CELL_H,
@@ -21,6 +23,7 @@ import {
   TOWER_PX_W,
   clampCamera,
   drawTower,
+  screenY,
   type Camera,
   type DragPreview,
   type HoverInfo,
@@ -47,11 +50,15 @@ let tool: Tool = { kind: "facility", id: "office" };
 let selectedUnit: number | null = null;
 let hover: HoverInfo | null = null;
 let drag: DragPreview | null = null;
-const camera: Camera = { scrollY: -300 };
+const camera: Camera = { scrollY: -300, zoom: 1 };
 let accum = 0;
 let lastTime = performance.now();
 let lastAutoSaveDay = Math.floor(state.tick / TICKS_PER_DAY);
 let dailyUrlSet = false;
+// M7: visible tenant agents (visualisation only) and construction undo.
+let agentLayer: AgentLayer = createAgentLayer(state.seed);
+const undoStack = new UndoStack();
+let reducedMotion = false;
 
 function startRun(action: NewGameAction): void {
   if (action.mode === "free") {
@@ -80,7 +87,27 @@ function startRun(action: NewGameAction): void {
   lastAutoSaveDay = 0;
   dailyUrlSet = false;
   speed = 1;
+  agentLayer = createAgentLayer(state.seed);
+  undoStack.clear();
   syncSpeedButtons();
+}
+
+// M7 undo: snapshot before each construction op; drop the snapshot if the op
+// fails so the stack never holds a no-op.
+function pushUndo(): void {
+  undoStack.push(state);
+}
+
+function undoBuild(): void {
+  const snap = undoStack.pop();
+  if (!snap) {
+    hud.toast("Nothing to undo.", "info");
+    return;
+  }
+  restoreBuildSnapshot(state, snap);
+  selectedUnit = null;
+  drag = null;
+  hud.toast("Undid last construction action.", "info");
 }
 
 const hud = new Hud({
@@ -118,11 +145,17 @@ const hud = new Hud({
     if (!r.ok && r.msg) hud.toast(r.msg, "bad");
   },
   onRemoveElevator: (id) => {
+    pushUndo();
     const r = removeElevator(state, id);
-    if (r.ok) {
-      selectedUnit = null;
-      if (r.msg) hud.toast(r.msg, "info");
+    if (!r.ok) {
+      undoStack.pop();
+      return;
     }
+    selectedUnit = null;
+    if (r.msg) hud.toast(r.msg, "info");
+  },
+  onReduceMotion: (on) => {
+    reducedMotion = on;
   },
 });
 
@@ -159,7 +192,7 @@ handleBlueprintHash();
 // Read-only dev hook for headless visual checks: live state + camera refs.
 Object.defineProperty(window, "__skyrise", {
   configurable: true,
-  get: () => ({ state, camera, hover, tool }),
+  get: () => ({ state, camera, hover, tool, agentLayer, undoStack }),
 });
 
 // Stats modal close wiring (button + backdrop click).
@@ -185,17 +218,6 @@ clampCamera(camera, wrap.clientHeight);
 
 // ---- coordinate helpers ----
 
-function cellFromEvent(e: MouseEvent): HoverInfo | null {
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  const col = Math.floor((x - LABEL_W) / CELL_W);
-  const floor = Math.ceil(-(y + camera.scrollY) / CELL_H);
-  if (col < 0 || col >= TOWER_PX_W / CELL_W) return null;
-  if (floor < -9 || floor > 100) return null;
-  return { floor, col };
-}
-
 function hoverValid(h: HoverInfo | null): boolean {
   if (!h) return false;
   switch (tool.kind) {
@@ -210,17 +232,38 @@ function hoverValid(h: HoverInfo | null): boolean {
   }
 }
 
-// ---- input ----
+// ---- input (pointer events: mouse, touch and pen) ----
 
-canvas.addEventListener("mousemove", (e) => {
-  hover = cellFromEvent(e);
-  if (drag && hover) drag.top = Math.max(-9, Math.min(100, hover.floor));
-});
-canvas.addEventListener("mouseleave", () => {
-  hover = null;
-});
-canvas.addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return;
+const pointers = new Map<number, { x: number; y: number }>();
+let pinchDist = 0;
+let panY: number | null = null;
+let panMoved = 0;
+let pendingSelect: HoverInfo | null = null;
+
+function cellFromEvent(e: { clientX: number; clientY: number }): HoverInfo | null {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / camera.zoom;
+  const y = (e.clientY - rect.top) / camera.zoom;
+  const col = Math.floor((x - LABEL_W) / CELL_W);
+  const floor = Math.ceil(-(y + camera.scrollY) / CELL_H);
+  if (col < 0 || col >= TOWER_PX_W / CELL_W) return null;
+  if (floor < -9 || floor > 100) return null;
+  return { floor, col };
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    // Second finger: pinch zoom cancels any build drag or pan.
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    drag = null;
+    panY = null;
+    pendingSelect = null;
+    return;
+  }
   const h = cellFromEvent(e);
   if (!h) return;
   if (tool.kind === "elevator") {
@@ -228,39 +271,104 @@ canvas.addEventListener("mousedown", (e) => {
     return;
   }
   if (tool.kind === "select") {
-    const u = shaftAt(state, h.col, h.floor);
-    selectedUnit = u ? u.id : null;
+    panY = e.clientY;
+    panMoved = 0;
+    pendingSelect = h;
     return;
   }
   if (tool.kind === "demolish") {
+    pushUndo();
     const r = demolish(state, h.floor, h.col);
-    if (!r.ok && r.msg) hud.toast(r.msg, "bad");
+    if (!r.ok) undoStack.pop();
+    else if (r.msg) hud.toast(r.msg, "bad");
     return;
   }
   // facility
+  pushUndo();
   const r = build(state, h.floor, h.col, tool.id);
-  if (!r.ok && r.msg) hud.toast(r.msg, "bad");
+  if (!r.ok) undoStack.pop();
+  else if (r.msg) hud.toast(r.msg, "bad");
 });
-window.addEventListener("mouseup", () => {
-  if (!drag) return;
+
+canvas.addEventListener("pointermove", (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2 && pinchDist > 0) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d > 0 && pinchDist > 0) {
+      camera.zoom = Math.max(0.6, Math.min(1.8, (camera.zoom * d) / pinchDist));
+      pinchDist = d;
+      clampCamera(camera, wrap.clientHeight);
+    }
+    return;
+  }
+  if (panY !== null) {
+    const dy = e.clientY - panY;
+    panY = e.clientY;
+    panMoved += Math.abs(dy);
+    camera.scrollY -= dy / camera.zoom;
+    clampCamera(camera, wrap.clientHeight);
+    return;
+  }
+  hover = cellFromEvent(e);
+  if (drag && hover) drag.top = Math.max(-9, Math.min(100, hover.floor));
+});
+
+function endPointer(e: PointerEvent): void {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchDist = 0;
+  // A tap with the select tool (little or no movement) inspects a shaft.
+  if (pendingSelect && panMoved < 6 && pointers.size === 0) {
+    const u = shaftAt(state, pendingSelect.col, pendingSelect.floor);
+    selectedUnit = u ? u.id : null;
+    pendingSelect = null;
+    panY = null;
+    return;
+  }
+  if (pointers.size === 0) {
+    panY = null;
+    pendingSelect = null;
+  }
+  if (!drag || pointers.size > 0) return;
   const bottom = Math.min(drag.bottom, drag.top);
   const top = Math.max(drag.bottom, drag.top);
+  pushUndo();
   const r = placeElevator(state, drag.col, bottom, top, drag.ekind);
-  if (!r.ok && r.msg) hud.toast(r.msg, "bad");
+  if (!r.ok) {
+    undoStack.pop();
+    if (r.msg) hud.toast(r.msg, "bad");
+  }
   drag = null;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("pointerleave", () => {
+  if (pointers.size === 0) hover = null;
 });
+
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  camera.scrollY += e.deltaY;
+  if (e.ctrlKey) {
+    // ctrl+wheel (or trackpad pinch) zooms.
+    camera.zoom = Math.max(0.6, Math.min(1.8, camera.zoom * (1 - e.deltaY / 400)));
+    clampCamera(camera, wrap.clientHeight);
+    return;
+  }
+  camera.scrollY += e.deltaY / camera.zoom;
   clampCamera(camera, wrap.clientHeight);
 }, { passive: false });
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space") {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    undoBuild();
+  } else if (e.code === "Space") {
     e.preventDefault();
     speed = speed === 0 ? 1 : 0;
     syncSpeedButtons();
   } else if (e.key === "h" || e.key === "H") {
     hud.toggleHeatmap();
+  } else if (e.key === "z" || e.key === "Z") {
+    undoBuild();
   } else if (e.key === "Escape") {
     if (statsIsOpen()) closeStats();
     else {
@@ -285,6 +393,27 @@ function syncSpeedButtons(): void {
 }
 
 // ---- main loop ----
+
+// M7: tenant agents as small coloured dots — green residents, blue workers,
+// amber visitors. Riding agents sit on their shaft column.
+const AGENT_COLORS = ["#7fd88f", "#6fb3e8", "#e8c156"];
+
+function drawAgentDots(ctx: CanvasRenderingContext2D): void {
+  const viewH = wrap.clientHeight / camera.zoom;
+  for (const a of agentLayer.agents) {
+    let col = a.x;
+    if (a.mode === "ride" && a.unitId !== null) {
+      col = state.units.find((u) => u.id === a.unitId)?.col ?? a.x;
+    }
+    const x = LABEL_W + (col + 0.5) * CELL_W;
+    const y = screenY(camera, a.floor) + CELL_H * 0.55;
+    if (y < -8 || y > viewH + 8) continue;
+    ctx.fillStyle = AGENT_COLORS[a.purpose] ?? "#888888";
+    ctx.beginPath();
+    ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
 
 function frame(now: number): void {
   const dt = Math.min(100, now - lastTime);
@@ -314,7 +443,12 @@ function frame(now: number): void {
     history.replaceState(null, "", `#d=${code}`);
   }
 
-  const alpha = speed > 0 ? Math.min(1, accum / TICK_MS) : 1;
+  const alpha = reducedMotion || speed === 0 ? 1 : Math.min(1, accum / TICK_MS);
+  if (speed > 0 && !state.flags.over && !reducedMotion) {
+    updateAgents(agentLayer, state, (dt / 1000) * speed);
+  }
+  ctx.save();
+  ctx.scale(camera.zoom, camera.zoom);
   drawTower(ctx, state, camera, {
     hover,
     hoverValid: hoverValid(hover),
@@ -323,7 +457,9 @@ function frame(now: number): void {
     alpha,
     showRequests: true,
     heatmap: hud.heatmap,
-  }, wrap.clientWidth, wrap.clientHeight);
+  }, wrap.clientWidth / camera.zoom, wrap.clientHeight / camera.zoom);
+  drawAgentDots(ctx);
+  ctx.restore();
 
   hud.update(state, selectedUnit);
   hud.expireToasts();

@@ -1,4 +1,5 @@
 import { applyDay } from "./economy";
+import { checkAchievements } from "./achievements";
 import { DAILY_DAYS, dailyScore, dailySeed, generateDailyTower } from "./daily";
 import { DEFAULT_DIFFICULTY, difficultyDef, type Difficulty } from "./difficulty";
 import { initialEventNext, pruneEffects } from "./effects";
@@ -51,6 +52,7 @@ export function newGame(seed: number, difficulty: Difficulty = DEFAULT_DIFFICULT
     beaconBuilt: false,
     history: [],
     goalsDone: [],
+    achievements: [],
     scenario: null,
     daily: null,
     notices: [],
@@ -108,6 +110,7 @@ export function advance(state: GameState): void {
       checkGoals(state);
       checkWin(state);
     }
+    checkAchievements(state);
     // Daily runs end at the day limit: final score, run over.
     if (state.daily && !state.flags.over && dayOf(state) > state.daily.days) {
       state.flags.over = true;

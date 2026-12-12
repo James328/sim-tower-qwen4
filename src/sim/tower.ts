@@ -1,5 +1,6 @@
 import { def, isUnitKind } from "./defs";
 import { buildCost } from "./effects";
+import { isSandbox } from "./difficulty";
 import { makeRng, nextChance, nextRange } from "./rng";
 import { scenarioById } from "./scenarios";
 import {
@@ -58,7 +59,8 @@ export function canBuild(state: GameState, floor: number, col: number, id: strin
   const d = def(id);
   if (floor < MIN_FLOOR || floor > MAX_FLOOR) return { ok: false, msg: "Out of bounds" };
   if (col < 0 || col >= TOWER_WIDTH) return { ok: false, msg: "Out of bounds" };
-  if (d.unlockStars > state.stars) return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
+  if (d.unlockStars > state.stars && !isSandbox(state))
+    return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
   if (floor < 0 && !d.belowOk) return { ok: false, msg: `${d.name} cannot be built underground` };
   const f = state.floors[floor];
   if (f && f.cells[col] !== null) return { ok: false, msg: "Cell occupied" };
@@ -130,7 +132,8 @@ export function placeElevator(
   if (bottom < MIN_FLOOR || top > MAX_FLOOR) return { ok: false, msg: "Out of bounds" };
   if (top - bottom + 1 > (d.spanMax ?? 0))
     return { ok: false, msg: `Span exceeds ${d.spanMax} floors` };
-  if (d.unlockStars > state.stars) return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
+  if (d.unlockStars > state.stars && !isSandbox(state))
+    return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
   // Scenario constraints (M3) apply to shafts too.
   const sc = state.scenario ? scenarioById(state.scenario.id) : undefined;
   if (sc?.constraints.forbid?.includes(id))
