@@ -249,10 +249,36 @@ reload the running game page (inject via a same-origin non-game page first).
   tests unaffected by the new pool. Headless Chromium (shot 22): winter
   festival chip, heating/festival/strike/boom notes, 0 console errors.
 
+## M6 — Blueprint sharing (2026-12-12)
+
+- **Layout codes** (`src/sim/blueprint.ts`): capture a tower's rooms, elevator
+  shafts (col/span/kind/cars), cash and stars into `SB1.<base64url(payload)>.
+  <fnv4>`. Cell chars are one per column in `FACILITIES` roster order, `.` =
+  empty; rows pad to `TOWER_WIDTH`. `parseBlueprint` validates the checksum,
+  row width, roster chars, floor range, shaft spans and car counts before
+  `applyBlueprint` loads it into a fresh run (rooms written directly, shafts
+  through `placeElevator`/`setCars` so unit wiring stays consistent). The
+  checksum reuses `fnv4` exported from `daily.ts`.
+- **Local gallery** (`src/sim/gallery.ts`): up to 12 designs in localStorage,
+  newest-first, de-duplicated by code, deletable; corrupt storage reads empty.
+- **UI**: a `Design` button in the status bar captures the current tower and
+  copies its code; the New dialog gains a Blueprints section (gallery rows with
+  Load/Copy/Delete + a paste-a-code loader with inline validation); `#b=<code>`
+  links raise a confirm-before-load dialog.
+- Verified: 117/117 tests (`tests/m6.test.ts` 10: round trip incl. cars/cash/
+  stars, compact checksum form, deterministic post-apply runs, rejection of
+  tampered/malformed/out-of-spec codes, gallery trim + corrupt storage),
+  `tsc` clean. Headless Chromium (shots 23–24): design save + copy toast,
+  gallery row, remix loads as a fresh state carrying the blueprint's cash,
+  `#b=` invite dialog, 0 console errors.
+- Note: the `🖱` select-tool glyph renders as tofu in headless Chromium (no
+  emoji font) — pre-existing, deferred to M7 accessibility pass.
+
 ## To-do
 
-- [ ] M6+: blueprint sharing, campaign themes,
-      visible walking agents (M7).
+- [ ] M7: visible tenant agents, construction undo, sandbox mode, touch
+      controls, accessibility (color-blind palette, keyboard, reduced motion),
+      achievements + post-win recap.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
