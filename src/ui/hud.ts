@@ -3,6 +3,7 @@ import { computeComplaints } from "../sim/complaints";
 import { DAILY_DAYS, dailyScore, encodeShareCode, todayUTC } from "../sim/daily";
 import { DIFFICULTIES, type Difficulty } from "../sim/difficulty";
 import { payRansom, trustSecurity } from "../sim/events";
+import { computeGreen, ecoTier } from "../sim/green";
 import { GOALS, currentGoal, type Goal } from "../sim/goals";
 import { SCENARIOS, scenarioById } from "../sim/scenarios";
 import { dayOf } from "../sim/tenants";
@@ -126,6 +127,7 @@ export class Hud {
     const groups: { title: string; ids: string[] }[] = [
       { title: "Rooms", ids: FACILITIES.filter((f) => f.category === "room").map((f) => f.id) },
       { title: "Services", ids: FACILITIES.filter((f) => f.category === "service").map((f) => f.id) },
+      { title: "Green", ids: FACILITIES.filter((f) => f.category === "green").map((f) => f.id) },
       { title: "Transport", ids: FACILITIES.filter((f) => f.category === "transport" && !["elevator", "express"].includes(f.id)).map((f) => f.id) },
       { title: "Landmark", ids: FACILITIES.filter((f) => f.category === "landmark").map((f) => f.id) },
     ];
@@ -285,6 +287,7 @@ export class Hud {
     this.updatePaletteLocks(state);
     this.updateBanners(state);
     this.updateComplaints(state);
+    this.updateSystems(state);
     this.updateGoals(state);
     this.updateInspector(state, selectedUnit);
     this.drainNotices(state);
@@ -326,6 +329,78 @@ export class Hud {
       el.append(icon, txt);
       body.appendChild(el);
     }
+  }
+
+  // ---- tower systems panel (M4): energy, water, eco rating ----
+
+  private systemsSig = "";
+
+  private updateSystems(s: GameState): void {
+    const g = computeGreen(s);
+    const ePct = g.energyLoad > 0 ? Math.min(100, Math.round((g.energyLoad / g.energySupply) * 100)) : 0;
+    const wPct = g.waterLoad > 0 ? Math.min(100, Math.round((g.waterLoad / g.waterCap) * 100)) : 0;
+    const sig = `${g.energySupply}/${g.energyLoad}|${Math.round(g.waterCap)}/${Math.round(g.waterLoad)}|${g.eco}`;
+    if (sig === this.systemsSig) return;
+    this.systemsSig = sig;
+
+    const body = $("systems-body");
+    body.innerHTML = "";
+
+    const row = (label: string, value: string, pct: number, bad: boolean): HTMLElement => {
+      const wrap = document.createElement("div");
+      wrap.className = "sys-row";
+      const head = document.createElement("div");
+      head.className = "sys-head";
+      head.innerHTML = `<b>${label}</b> <span class="dim">${value}</span>`;
+      const bar = document.createElement("div");
+      bar.className = "bar sys-bar";
+      const fill = document.createElement("span");
+      fill.style.width = `${pct}%`;
+      fill.style.background = bad ? "var(--bad)" : pct >= 85 ? "var(--warn)" : "var(--accent)";
+      bar.appendChild(fill);
+      wrap.append(head, bar);
+      return wrap;
+    };
+
+    body.appendChild(
+      row(
+        "Energy",
+        `${g.energySupply} / ${g.energyLoad} units`,
+        ePct,
+        g.energyShort > 0,
+      ),
+    );
+    body.appendChild(
+      row(
+        "Water",
+        `${Math.round(g.waterCap)} / ${Math.round(g.waterLoad)} units`,
+        wPct,
+        g.waterShort > 0,
+      ),
+    );
+
+    const ecoWrap = document.createElement("div");
+    ecoWrap.className = "sys-row";
+    const ecoHead = document.createElement("div");
+    ecoHead.className = "sys-head";
+    ecoHead.innerHTML = `<b>Eco rating</b> <span class="dim">${g.eco} · ${ecoTier(g.eco)}</span>`;
+    const ecoBar = document.createElement("div");
+    ecoBar.className = "bar sys-bar";
+    const ecoFill = document.createElement("span");
+    ecoFill.style.width = `${g.eco}%`;
+    ecoFill.style.background = "var(--good)";
+    ecoBar.appendChild(ecoFill);
+    ecoWrap.append(ecoHead, ecoBar);
+    body.appendChild(ecoWrap);
+
+    const hint = document.createElement("div");
+    hint.className = "dim complaint-hint";
+    const premium = Math.round(g.energyCost + g.waterCost);
+    hint.textContent =
+      premium > 0
+        ? `Grid & water premium $${premium.toLocaleString()}/day. Solar arrays, water recyclers and gardens cut it — and lift the eco rating that gates 4★+.`
+        : `Self-sufficient on energy and water. Green grants arrive at eco 30+.`;
+    body.appendChild(hint);
   }
 
   // ---- objectives panel (M2 goal ladder; M3 scenario/daily modes) ----

@@ -1,5 +1,6 @@
 import { def } from "./defs";
 import { difficultyDef } from "./difficulty";
+import { computeGreen } from "./green";
 import { countCells, maxBuiltFloor } from "./tower";
 import { makeRng, nextChance, nextInt, nextRange } from "./rng";
 import { starReady } from "./progression";
@@ -15,6 +16,7 @@ export function checkDayEvents(state: GameState): void {
 
   checkVip(state, day, rng);
   checkBomb(state, day, rng);
+  checkGreenEvent(state, rng);
 
   state.rngS = rng.s;
 }
@@ -92,6 +94,32 @@ function checkBomb(state: GameState, day: number, rng: ReturnType<typeof makeRng
     state.notices.push({
       kind: "bad",
       text: `A bomb threat on floor ${floor}! Pay $${payCost.toLocaleString()} or trust security before day ${day + 3}.`,
+    });
+  }
+}
+
+// ---- Green grants & awards (M4) ----
+// Towers with an eco rating of 30+ occasionally hear from the city: a cash
+// grant, or an award that also settles tenants' nerves.
+
+function checkGreenEvent(state: GameState, rng: ReturnType<typeof makeRng>): void {
+  const eco = computeGreen(state).eco;
+  if (eco < 30) return;
+  if (!nextChance(rng, Math.min(0.25, 0.03 * difficultyDef(state).eventMult))) return;
+  if (nextChance(rng, 0.5)) {
+    const grant = 800 + eco * 40;
+    state.cash += grant;
+    state.notices.push({
+      kind: "good",
+      text: `Green grant: +$${grant.toLocaleString()} — the city rewards towers that run clean.`,
+    });
+  } else {
+    const prize = 500 + eco * 25;
+    state.cash += prize;
+    state.people.stress = Math.max(0, state.people.stress - 8);
+    state.notices.push({
+      kind: "good",
+      text: `Eco award: +$${prize.toLocaleString()} and a city-wide cheer (stress −8).`,
     });
   }
 }

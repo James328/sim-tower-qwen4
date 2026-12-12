@@ -1,5 +1,6 @@
 import { def } from "./defs";
 import { difficultyDef } from "./difficulty";
+import { computeGreen } from "./green";
 import { DEMAND_PER_PERSON } from "./tenants";
 import { type GameState } from "./types";
 
@@ -66,8 +67,12 @@ export function applyDay(state: GameState): void {
   s.upkeep = upkeep;
   s.elevatorUpkeep = elevUpkeep;
 
+  // M4: grid/water premium for any shortfall beyond the free allowance.
+  const green = computeGreen(state);
+  s.green = green.energyCost + green.waterCost;
+
   const income = s.rent + s.office + s.hotel + tickets;
-  state.cash += income - upkeep;
+  state.cash += income - upkeep - (s.green ?? 0);
   state.lifetime.earned += income;
   state.lifetime.served += servedTotal;
 
