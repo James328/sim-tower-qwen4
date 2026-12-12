@@ -1,0 +1,168 @@
+// Core game types. Everything in GameState must be plain JSON-serializable
+// data (no classes, no Sets/Maps, no functions) so saves, blueprints and
+// daily-challenge seeds are trivial to serialize. The simulation lives in
+// sim/*.ts and mutates GameState deterministically.
+
+export const TICKS_PER_DAY = 48; // one tick = 30 game-minutes
+export const MIN_FLOOR = -9; // deepest basement
+export const MAX_FLOOR = 100; // highest above-ground floor
+export const TOWER_WIDTH = 20; // buildable columns
+export const SAVE_VERSION = 1;
+
+export type DemandKind =
+  | "food"
+  | "shopping"
+  | "recreation"
+  | "health"
+  | "clean"
+  | "waste"
+  | "parking";
+
+export interface FacilityDef {
+  id: string;
+  name: string;
+  category: "room" | "service" | "transport" | "landmark";
+  cost: number; // build cost per cell (or base cost for elevator units)
+  upkeep: number; // per day per cell (elevator: per car via carUpkeep)
+  unlockStars: number;
+  glyph: string; // single character drawn on the cell
+  color: string; // palette key
+  belowOk: boolean; // may be built underground
+  // Economic/capacity fields (all optional; see defs.ts):
+  capResidents?: number;
+  capWorkers?: number;
+  capGuests?: number; // hotel "rooms"
+  demand?: DemandKind;
+  demandCap?: number; // people served per day
+  ticket?: number; // revenue per person served per day
+  rent?: number; // revenue per resident per day
+  workerIncome?: number; // revenue per worker per day
+  guestRate?: number; // revenue per guest per day
+  relief?: number; // daily stress-relief points provided
+  shopBoost?: number; // escalator: adds this fraction to food/shopping caps nearby
+  spanMax?: number; // elevator units only: max floors in one span
+  carCost?: number; // extra cost per additional car
+  carUpkeep?: number; // per car per day
+}
+
+// A single elevator call/destination request waiting on a floor.
+export interface Trip {
+  dest: number; // target floor
+  count: number; // people waiting
+  age: number; // ticks waited (feeds wait statistics and frustration)
+}
+
+export interface FloorReq {
+  up: Trip[];
+  down: Trip[];
+}
+
+export interface Car {
+  pos: number; // current floor, fractional (for smooth rendering)
+  prevPos: number; // position at previous tick (render interpolation only)
+  dir: -1 | 0 | 1;
+  load: number;
+  dests: Record<number, number>; // passengers on board, by destination floor
+  target: number | null; // floor the car is heading for
+  dwell: number; // ticks of door-open time remaining; 0 = moving
+}
+
+export interface ElevatorUnit {
+  id: number;
+  col: number; // shaft column
+  bottom: number;
+  top: number;
+  kind: "standard" | "express";
+  carCount: number;
+  cars: Car[];
+  stops: number[]; // served floors, ascending
+  customStops: boolean; // false = every floor in span is served
+  invested: number; // cash put in (for refund on demolition)
+  trafficEwma: number; // recent boarding activity (drives flow dots / stats)
+}
+
+export interface FloorState {
+  cells: (string | null)[]; // facility id per column, length TOWER_WIDTH
+}
+
+export interface VipState {
+  announceDay: number;
+  visitDay: number;
+  phase: "scheduled" | "done";
+  result?: "pass" | "fail";
+  hint?: string;
+}
+
+export interface BombState {
+  phase: "call" | "defusing" | "gone";
+  floor: number;
+  startedDay: number;
+  resolveDay: number;
+  payCost: number;
+  securityChoice: boolean;
+}
+
+export interface People {
+  residents: number;
+  workers: number;
+  guests: number; // hotel guests currently in the tower
+  visitors: number; // shoppers/diners currently in the tower
+  stress: number; // 0..100 tower-wide
+}
+
+export interface DayStats {
+  rent: number;
+  office: number;
+  hotel: number;
+  tickets: number;
+  upkeep: number;
+  elevatorUpkeep: number;
+  movedIn: number;
+  movedOut: number;
+}
+
+export interface Notice {
+  kind: "info" | "good" | "bad" | "star" | "win" | "over";
+  text: string;
+}
+
+export interface GameState {
+  version: number;
+  seed: number;
+  rngS: number; // serialized RNG state
+  tick: number;
+  cash: number;
+  stars: number; // 1..5
+  people: People;
+  floors: Record<number, FloorState>;
+  units: ElevatorUnit[];
+  nextUnitId: number;
+  requests: Record<number, FloorReq>;
+  avgWaitEwma: number; // average boarding wait, ticks
+  waitByFloor: Record<number, number>; // per-floor wait EWMA (M2 heatmaps)
+  demandMet: number; // 0..1 weighted demand satisfaction
+  serviceMet: number; // 0..1 relief coverage
+  dayStats: DayStats;
+  lifetime: { earned: number; served: number; movedIn: number; frustrated: number };
+  vip: VipState | null;
+  vipCooldownUntilDay: number;
+  bomb: BombState | null;
+  bankruptDays: number;
+  flags: { won: boolean; over: boolean };
+  builtTypes: string[]; // distinct facility ids ever built (variety metric)
+  beaconBuilt: boolean;
+  notices: Notice[]; // drained by the UI each frame
+}
+
+export function emptyDayStats(): DayStats {
+  return {
+    rent: 0,
+    office: 0,
+    hotel: 0,
+    tickets: 0,
+    upkeep: 0,
+    elevatorUpkeep: 0,
+    movedIn: 0,
+    movedOut: 0,
+  };
+}

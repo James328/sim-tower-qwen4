@@ -1,0 +1,61 @@
+import { SAVE_VERSION, type GameState } from "./types";
+
+// Versioned localStorage saves. GameState is plain JSON-serializable data, so
+// serialization is just JSON.stringify — but we guard the version on load so
+// future formats can migrate or reject cleanly.
+
+export const SAVE_KEY = "skyrise:save";
+
+export function saveGame(state: GameState): void {
+  state.notices = []; // notices are UI ephemera, not save data
+  localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state }));
+}
+
+export function loadGame(): GameState | null {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { version?: number; state?: GameState };
+    if (!parsed.state || parsed.version !== SAVE_VERSION) return null;
+    const s = parsed.state;
+    // Defensive normalization: keys of numeric-keyed Records arrive as strings.
+    s.requests = normalizeRequests(s.requests);
+    s.waitByFloor = normalizeNumbers(s.waitByFloor);
+    s.floors = normalizeFloors(s.floors);
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSave(): void {
+  localStorage.removeItem(SAVE_KEY);
+}
+
+export function hasSave(): boolean {
+  return localStorage.getItem(SAVE_KEY) !== null;
+}
+
+function normalizeRequests(rec: GameState["requests"]): GameState["requests"] {
+  const out: GameState["requests"] = {};
+  for (const key of Object.keys(rec ?? {})) {
+    const req = rec[Number(key)];
+    out[Number(key)] = {
+      up: (req.up ?? []).map((t) => ({ dest: t.dest, count: t.count, age: t.age })),
+      down: (req.down ?? []).map((t) => ({ dest: t.dest, count: t.count, age: t.age })),
+    };
+  }
+  return out;
+}
+
+function normalizeNumbers(rec: Record<number, number>): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const key of Object.keys(rec ?? {})) out[Number(key)] = rec[Number(key)];
+  return out;
+}
+
+function normalizeFloors(rec: GameState["floors"]): GameState["floors"] {
+  const out: GameState["floors"] = {};
+  for (const key of Object.keys(rec ?? {})) out[Number(key)] = { cells: [...rec[Number(key)].cells] };
+  return out;
+}

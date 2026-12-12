@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Skyrise</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="statusbar">
+        <div class="stat"><span class="label">Day</span> <span id="st-day">1</span> <span id="st-clock" class="dim">06:00</span></div>
+        <div class="stat"><span class="label">Cash</span> <span id="st-cash">$0</span></div>
+        <div class="stat"><span class="label">Stars</span> <span id="st-stars">★</span></div>
+        <div class="stat"><span class="label">Residents</span> <span id="st-res">0</span></div>
+        <div class="stat"><span class="label">Workers</span> <span id="st-work">0</span></div>
+        <div class="stat"><span class="label">Visitors</span> <span id="st-vis">0</span></div>
+        <div class="stat">
+          <span class="label">Stress</span>
+          <span id="st-stressbar" class="bar"><span id="st-stressfill"></span></span>
+        </div>
+        <div class="stat"><span class="label">Needs met</span> <span id="st-demand">100%</span></div>
+        <div class="stat"><span class="label">Avg wait</span> <span id="st-wait">0m</span></div>
+        <div class="spacer"></div>
+        <div class="stat speed">
+          <button id="btn-pause" class="speedbtn" title="Pause (Space)">⏸</button>
+          <button id="btn-1x" class="speedbtn active" title="Normal speed">▶</button>
+          <button id="btn-2x" class="speedbtn" title="Fast">▶▶</button>
+          <button id="btn-4x" class="speedbtn" title="Faster">▶▶▶</button>
+        </div>
+        <div class="stat">
+          <button id="btn-save" title="Save game">Save</button>
+          <button id="btn-new" title="Start a new tower">New</button>
+        </div>
+      </header>
+
+      <div id="banners"></div>
+
+      <main id="main">
+        <div id="canvas-wrap">
+          <canvas id="game"></canvas>
+        </div>
+
+        <aside id="sidebar">
+          <section id="tools">
+            <h2>Tools</h2>
+            <div id="tool-buttons"></div>
+          </section>
+          <section id="palette">
+            <h2>Build</h2>
+            <div id="palette-groups"></div>
+          </section>
+          <section id="inspector" class="hidden">
+            <h2>Elevator</h2>
+            <div id="inspector-body"></div>
+          </section>
+          <section id="help">
+            <h2>How to play</h2>
+            <p class="dim">
+              Pick a room, click a floor cell to build it. Drag vertically on an empty
+              column to raise an elevator shaft. Keep waits short, needs met and stress
+              low — VIPs inspect the tower and award stars. Reach 5★ and crown the
+              Beacon to win.
+            </p>
+          </section>
+        </aside>
+      </main>
+
+      <div id="toasts"></div>
+      <div id="overlay" class="hidden"><div id="overlay-card"></div></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

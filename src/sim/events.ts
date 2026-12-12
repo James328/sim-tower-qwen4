@@ -1,0 +1,150 @@
+import { def } from "./defs";
+import { countCells, maxBuiltFloor } from "./tower";
+import { makeRng, nextChance, nextInt, nextRange } from "./rng";
+import { starReady } from "./progression";
+import { dayOf } from "./tenants";
+import { TOWER_WIDTH, type GameState } from "./types";
+
+// Random events: VIP visits (they gate star advancement) and bomb threats.
+// Treasure hunts live in tower.build(). Everything rolls from the seeded RNG.
+
+export function checkDayEvents(state: GameState): void {
+  const day = dayOf(state);
+  const rng = makeRng(state.rngS);
+
+  checkVip(state, day, rng);
+  checkBomb(state, day, rng);
+
+  state.rngS = rng.s;
+}
+
+// ---- VIP ----
+
+function checkVip(state: GameState, day: number, rng: ReturnType<typeof makeRng>): void {
+  if (state.vip && state.vip.phase === "scheduled" && day >= state.vip.visitDay) {
+    evaluateVip(state, rng);
+    return;
+  }
+  if (!state.vip && state.stars < 5 && day >= state.vipCooldownUntilDay && starReady(state)) {
+    const visitDay = day + nextRange(rng, 3, 7);
+    state.vip = { announceDay: day, visitDay, phase: "scheduled" };
+    state.notices.push({
+      kind: "info",
+      text: `A VIP will inspect the tower on day ${visitDay}. Make a good impression.`,
+    });
+  }
+}
+
+function evaluateVip(state: GameState, rng: ReturnType<typeof makeRng>): void {
+  const day = dayOf(state);
+  const failures: string[] = [];
+  if (state.avgWaitEwma > 25) failures.push("the elevator waits were far too long");
+  if (state.demandMet < 0.45) failures.push("tenants' needs went unmet");
+  if (state.people.stress > 55) failures.push("the tower felt tense and unhappy");
+  if (state.stars + 1 >= 3 && countCells(state, "hotel") === 0)
+    failures.push("there was no hotel for the VIP to stay in");
+  if (failures.length === 0) {
+    state.stars++;
+    state.vip = { announceDay: day, visitDay: day, phase: "done", result: "pass" };
+    state.vipCooldownUntilDay = day + 8;
+    state.notices.push({
+      kind: "star",
+      text: `The VIP was impressed! Your tower is now ${state.stars}★ — new facilities unlocked.`,
+    });
+  } else {
+    const hint = failures[nextInt(rng, failures.length)];
+    state.vip = {
+      announceDay: day - nextRange(rng, 3, 7),
+      visitDay: day,
+      phase: "done",
+      result: "fail",
+      hint,
+    };
+    state.vipCooldownUntilDay = day + 4;
+    state.notices.push({ kind: "bad", text: `The VIP left unimpressed: ${hint}. Fix it and try again.` });
+  }
+}
+
+// ---- Bomb threat ----
+
+function checkBomb(state: GameState, day: number, rng: ReturnType<typeof makeRng>): void {
+  // Scheduled? Resolve (or explode) on the resolve day.
+  if (state.bomb && state.bomb.phase !== "gone") {
+    if (day >= state.bomb.resolveDay) resolveBomb(state, rng);
+    return;
+  }
+  // New threat: only once the tower is established, at most one at a time.
+  if (!state.bomb && maxBuiltFloor(state) >= 5 && nextChance(rng, 0.015)) {
+    const top = maxBuiltFloor(state);
+    const floor = nextRange(rng, 1, top);
+    const payCost = 12000 + 800 * countBuiltCells(state);
+    state.bomb = {
+      phase: "call",
+      floor,
+      startedDay: day,
+      resolveDay: day + 3,
+      payCost,
+      securityChoice: countCells(state, "security") > 0,
+    };
+    state.notices.push({
+      kind: "bad",
+      text: `A bomb threat on floor ${floor}! Pay $${payCost.toLocaleString()} or trust security before day ${day + 3}.`,
+    });
+  }
+}
+
+function countBuiltCells(state: GameState): number {
+  let n = 0;
+  for (const key of Object.keys(state.floors)) {
+    for (const c of state.floors[Number(key)].cells) if (c) n++;
+  }
+  return n;
+}
+
+// Player action: pay the ransom now (phase -> gone, no explosion ever).
+export function payRansom(state: GameState): { ok: boolean; msg?: string } {
+  const b = state.bomb;
+  if (!b || b.phase === "gone") return { ok: false, msg: "No bomb threat" };
+  if (state.cash < b.payCost) return { ok: false, msg: "Not enough cash" };
+  state.cash -= b.payCost;
+  state.bomb = null;
+  state.notices.push({ kind: "info", text: "Ransom paid. The threat quietly goes away." });
+  return { ok: true };
+}
+
+// Player action: trust security (chance scales with security offices).
+export function trustSecurity(state: GameState): { ok: boolean; msg?: string } {
+  const b = state.bomb;
+  if (!b || b.phase === "gone") return { ok: false, msg: "No bomb threat" };
+  if (!b.securityChoice) return { ok: false, msg: "You have no security office" };
+  b.phase = "defusing";
+  b.resolveDay = dayOf(state) + 1;
+  return { ok: true };
+}
+
+function resolveBomb(state: GameState, rng: ReturnType<typeof makeRng>): void {
+  const b = state.bomb!;
+  const defuseChance = b.phase === "defusing" ? 0.85 : 0.25 * countCells(state, "security");
+  if (nextChance(rng, Math.min(0.9, defuseChance))) {
+    state.bomb = null;
+    state.notices.push({ kind: "good", text: "Security defused the device. Crisis averted." });
+    return;
+  }
+  // Explosion: wipe the floor's cells; the shaft itself survives.
+  const f = state.floors[b.floor];
+  if (f) {
+    let lost = 0;
+    for (let i = 0; i < TOWER_WIDTH; i++) {
+      if (f.cells[i]) {
+        lost += def(f.cells[i]!).cost;
+        f.cells[i] = null;
+      }
+    }
+    state.notices.push({
+      kind: "bad",
+      text: `The bomb exploded on floor ${b.floor}, destroying ${lost > 0 ? `$${lost.toLocaleString()} of facilities` : "an empty floor"}.`,
+    });
+  }
+  state.bomb = null;
+  state.people.stress = Math.min(100, state.people.stress + 15);
+}

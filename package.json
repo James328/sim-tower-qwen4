@@ -1,0 +1,19 @@
+{
+  "name": "skyrise",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A vertical-city management game for the web — inspired by classic tower sims, with original art and mechanics.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^6.3.5",
+    "vitest": "^2.1.9"
+  }
+}
