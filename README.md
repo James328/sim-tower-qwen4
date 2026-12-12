@@ -1,0 +1,157 @@
+# Skyrise
+
+A tower-management game for the web, in the spirit of the classic
+high-rise simulators: build floors, place rooms, run the elevators, keep
+tenants happy, earn stars, survive the seasons — and crown the skyline with
+the Beacon.
+
+Everything runs client-side. No accounts, no backend, no tracking: your tower
+lives in your browser's `localStorage`.
+
+![Skyrise — a lived-in mid-game tower](docs/screenshots/hero.png)
+
+## The loop
+
+1. **Build** rooms on a 20-column grid, from offices and condos up to hotels,
+   cinemas and the 5★ Beacon landmark.
+2. **Plumb the tower** with standard and express elevator shafts, buy cars,
+   customise stops — dispatch is a deterministic, traffic-aware scheduler.
+3. **Serve the tenants.** Residents, workers and visitors generate requests;
+   waits, unmet needs and missing services (cleaning, security, parking,
+   medical…) raise stress. Keep it low and stars climb.
+4. **React to the world.** Four seasons with festivals, economic booms and
+   busts, strikes, bomb scares and VIP inspections — all on fixed cooldowns.
+5. **Progress.** Star-gated facilities, goal checklist, four hand-built
+   scenarios, a seeded daily challenge, eight achievements, and a sandbox mode
+   with everything unlocked and no events.
+
+## Features
+
+### Elevators are the game
+
+Click any shaft to inspect it: car count, live traffic, per-floor stop
+customisation, and removal with a 30% refund. The wait-time heatmap (`H`)
+shows where the tower is choking.
+
+![Elevator inspector](docs/screenshots/elevator-inspector.png)
+
+### Scenarios and the daily challenge
+
+Four rescue scenarios with fixed seeds and objective checklists, plus a daily
+challenge everyone gets the same tower on. Results share as compact codes;
+whole towers share as blueprint codes (`SB1.…`) with a local gallery of saved
+designs.
+
+![New game dialog: difficulties, scenarios, daily challenge, sandbox, blueprint gallery](docs/screenshots/new-dialog.png)
+
+![Blueprint gallery and paste-a-code loader](docs/screenshots/blueprints.png)
+
+### Seasons and events
+
+30-day seasons change energy draw and footfall, with a festival mid-season.
+Booms, busts, strikes and VIP visits land on cooldowns so the tower always has
+something to react to.
+
+![Winter in the tower](docs/screenshots/seasons.png)
+
+### Visible tenants
+
+Up to 40 agent dots walk the floors, queue at shafts and ride the cars — a
+pure visualisation layer on its own RNG stream that never feeds back into the
+simulation.
+
+![Tenant agents on a sandbox run](docs/screenshots/agents.png)
+
+### Touch, zoom and accessibility
+
+Pointer-event input: drag to pan, pinch or `Ctrl`+wheel to zoom, tap to
+inspect. A colour-blind-safe palette (**CB**) and a reduced-motion mode
+(**RM**) ship as toolbar toggles, and the layout stacks for narrow screens.
+
+![Narrow-screen layout](docs/screenshots/mobile-layout.png)
+
+## Stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Language | TypeScript ~5.6, `strict` | The sim is pure data + functions; types keep `GameState` honest |
+| Runtime deps | **none** | Zero production dependencies — the app is one static bundle |
+| Rendering | Canvas 2D, hand-rolled renderer | Full control over the tower grid, cars and overlays |
+| Build / dev | Vite 6 | Fast dev server, one-command production build |
+| Tests | Vitest 2 | 128 unit/integration tests over the sim, saves, blueprints and balance |
+| Persistence | `localStorage` | Saves, blueprint gallery, settings; versioned with sane defaults |
+| Headless QA | playwright-core + Chromium | Screenshot and interaction checks outside the browser |
+
+### Determinism by construction
+
+The simulation is a pure function of *(initial state, seed)*. `src/sim/` never
+calls `Math.random()` — all randomness flows through a small seeded RNG
+(`rngS`), and `GameState` is plain JSON-serialisable data. That makes runs
+replayable, daily challenges identical for everyone, blueprint codes verifiable
+by checksum, and the test suite deterministic. Visual layers (tenant agents)
+run on their own decorrelated seed and are never read by the sim.
+
+## Running it
+
+Requires Node.js 20+.
+
+```bash
+npm install --include=dev   # note: plain install skips devDeps under NODE_ENV=production
+npm run dev                 # vite dev server
+npm run build               # production bundle in dist/
+npm run test                # vitest, 128 tests
+```
+
+The production build is a static bundle — `dist/` can be served by any static
+file server (or opened from any origin that allows `localStorage`).
+
+## Local hosting & development machine
+
+During development the game was served locally by the Vite dev server:
+
+```bash
+npx vite --port 5199 --strictPort   # http://localhost:5199
+```
+
+The machine hosting that stack:
+
+| | |
+| --- | --- |
+| Host | `z2-ai` (Linux workstation) |
+| OS | Debian GNU/Linux 13 (trixie), kernel 7.0.0-48-generic, x86_64 |
+| CPU | Intel Core i9-14900K — 32 threads |
+| Memory | 123 GiB RAM |
+| Node.js | v26.14.0 |
+| Vite | 6.4.6 |
+
+The app itself needs no server-side anything: the same `dist/` runs unchanged
+on any static host.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Click cell | Build the selected facility |
+| Drag up a column | Raise a standard / express shaft |
+| `Sel` + tap shaft | Inspect elevator |
+| Drag (Sel) / wheel | Pan; pinch or `Ctrl`+wheel to zoom |
+| `Space` | Pause / resume |
+| `H` | Wait-time heatmap |
+| `Z` / `Ctrl+Z` | Undo last construction action |
+| `Esc` | Close dialogs / deselect |
+
+## Project layout
+
+```
+src/
+  sim/      pure simulation: game loop, economy, elevators, tenants,
+            seasons, events, scenarios, blueprints, undo, agents, achievements
+  render/   canvas renderer, camera, palette (incl. colour-blind variant)
+  ui/       HUD, dialogs, stats panel
+  main.ts   input, game loop, save hooks
+tests/      vitest suites, incl. balance regression tests
+docs/       screenshots
+NOTES.md    design notes and decisions per milestone
+```
+
+Built as a personal project; all facility names, art and code are original.
