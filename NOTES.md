@@ -70,7 +70,8 @@ solvent, stress < 50, waits ~6 ticks, frustration a trickle not a flood.
   cleaning/elevator; restaurant/hotel/medical/parking arrive with 2★.
 
 ### Economy / pacing
-- `START_CASH = 30000`. Autosave every 5 in-game days.
+- Starting cash is a difficulty preset (`src/sim/difficulty.ts`): Relaxed
+  $60k / Standard $30k / Cutthroat $15k. Autosave every 5 in-game days.
 
 ### Verified outcome (balance test, seed 11)
 2★ reached day ~41, VIP pass day ~36, residents ~324, waits ~6 ticks,
@@ -93,10 +94,42 @@ console errors. Two real bugs found and fixed:
 Note: `main.ts` saves on `beforeunload`, so save-injection tests must not
 reload the running game page (inject via a same-origin non-game page first).
 
+## M2 — Insights & goals (2026-12-12)
+
+- **Difficulty presets** (`src/sim/difficulty.ts`): `difficulty` on GameState
+  (additive; old saves default to "normal" in `loadGame`). Multipliers:
+  startCash, eventMult (bomb chance ×, VIP cooldown ÷), demandMult (demand
+  report + ticket revenue), stressMult (stress target). New-game flow is a
+  dialog with three preset cards, not a confirm().
+- **Wait heatmap** (`renderer.ts`): "Heat" tool button / `H` key. Per-floor
+  band tinted green→yellow→red against a 30-tick scale, wait label on the
+  right edge, legend bottom-left. Reads `waitByFloor` (already in M1 state).
+- **Complaints** (`src/sim/complaints.ts`): pure derivation, no state. Sources:
+  missing lobby, worst-3 demand lags (<60% met), worst-2 floor waits (>15
+  ticks), stress >55, thin services, cash <0. Each carries an actionable hint.
+  Shown in the "Tenant mood" sidebar panel; rebuilds on id+severity signature.
+- **Stats dashboard** (`src/ui/stats.ts`): modal with today's money table,
+  lifetime, occupancy (computeAllocation), demand-coverage bars, and SVG
+  sparklines over `state.history` (stress/demand, residents/workers, cash with
+  zero line). Rebuilds on a numeric signature, refreshed every frame while open.
+- **History** (`src/sim/history.ts`): `recordDay` at each rollover, capped at
+  180 entries, labelled with the day that just ended (`dayOf - 1`).
+- **Goal ladder** (`src/sim/goals.ts`): 11 scripted goals, first-unsatisfied =
+  current; completions recorded in `goalsDone` (additive) with a toast.
+  Population-gated so early trivial states don't auto-complete ("needs" needs
+  30+ people, "calm" 50+). Lower-is-better goals (waits, stress) use `invert`
+  progress bars that shrink as you go over the limit.
+- Verified: 59/59 tests (18 new in `tests/m2.test.ts` incl. M1-save migration),
+  `tsc` clean, build ~54 KB js. Headless Chromium: migration of an M1 save,
+  heatmap, panels, stats modal, difficulty dialog all exercised, 0 console
+  errors (shots 8–12 in /tmp/opencode/skyrise-shots).
+- Emoji glyphs avoided in new UI (font-poor environments render tofu): "Heat"
+  and "Stats" are text buttons.
+
 ## To-do
 
-- [ ] M2+: visible walking agents (M7), themes, scenarios/dailies, green tower,
-      blueprint sharing, campaign themes.
+- [ ] M3+: scenarios/dailies, green tower, seasons, blueprint sharing,
+      visible walking agents (M7), campaign themes.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).

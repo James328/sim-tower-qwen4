@@ -23,6 +23,7 @@ import {
   type HoverInfo,
 } from "./render/renderer";
 import { Hud, type Tool } from "./ui/hud";
+import { closeStats, statsIsOpen } from "./ui/stats";
 
 // Entry point: owns the rAF loop, input handling and camera. The simulation
 // itself only ever sees advance(state) — deterministic and side-effect free.
@@ -56,9 +57,8 @@ const hud = new Hud({
     saveGame(state);
     hud.toast("Game saved.", "good");
   },
-  onNew: () => {
-    if (!window.confirm("Start a new tower? The current save stays until you save again.")) return;
-    state = newGame((Date.now() % 2147483647) >>> 0);
+  onNewGame: (difficulty) => {
+    state = newGame((Date.now() % 2147483647) >>> 0, difficulty);
     selectedUnit = null;
     camera.scrollY = -300;
     lastAutoSaveDay = 0;
@@ -90,6 +90,12 @@ const hud = new Hud({
 Object.defineProperty(window, "__skyrise", {
   configurable: true,
   get: () => ({ state, camera, hover, tool }),
+});
+
+// Stats modal close wiring (button + backdrop click).
+document.getElementById("stats-close")!.addEventListener("click", closeStats);
+document.getElementById("stats-modal")!.addEventListener("click", (e) => {
+  if (e.target === document.getElementById("stats-modal")) closeStats();
 });
 
 function resize(): void {
@@ -183,7 +189,11 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     speed = speed === 0 ? 1 : 0;
     syncSpeedButtons();
+  } else if (e.key === "h" || e.key === "H") {
+    hud.toggleHeatmap();
   } else if (e.key === "Escape") {
+    if (statsIsOpen()) closeStats();
+    else document.getElementById("new-dialog")!.classList.add("hidden");
     selectedUnit = null;
     drag = null;
   }
@@ -232,6 +242,7 @@ function frame(now: number): void {
     selectedUnit,
     alpha,
     showRequests: true,
+    heatmap: hud.heatmap,
   }, wrap.clientWidth, wrap.clientHeight);
 
   hud.update(state, selectedUnit);

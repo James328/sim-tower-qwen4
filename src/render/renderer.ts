@@ -34,6 +34,7 @@ export interface ViewOptions {
   selectedUnit: number | null;
   alpha: number; // sub-tick interpolation 0..1 for car positions
   showRequests: boolean;
+  heatmap: boolean; // M2 diagnostic: per-floor wait-time overlay
 }
 
 export function worldY(floor: number): number {
@@ -46,6 +47,23 @@ export function screenY(camera: Camera, floor: number): number {
 
 export function towerX(): number {
   return LABEL_W;
+}
+
+// Wait-heatmap colors (M2): green → yellow → red, normalized against 30 ticks
+// (the same wait level that maxes out the stress term).
+const HEAT_GREEN = [63, 191, 111];
+const HEAT_YELLOW = [232, 193, 86];
+const HEAT_RED = [224, 108, 90];
+
+function heatRGB(t: number): number[] {
+  const mix = (a: number[], b: number[], k: number) =>
+    a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  return t < 0.5 ? mix(HEAT_GREEN, HEAT_YELLOW, t * 2) : mix(HEAT_YELLOW, HEAT_RED, (t - 0.5) * 2);
+}
+
+function fmtWait(ticks: number): string {
+  const mins = Math.round(ticks * 30);
+  return mins >= 60 ? `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}` : `${mins}m`;
 }
 
 export function clampCamera(camera: Camera, canvasH: number): void {
@@ -128,6 +146,26 @@ export function drawTower(
     ctx.lineWidth = 2;
     ctx.strokeRect(sx + 1, sy + 1, CELL_W - 2, CELL_H - 2);
   }
+
+  // Heatmap legend (M2), bottom-left corner.
+  if (view.heatmap) {
+    const lx = 10;
+    const ly = canvasH - 26;
+    ctx.font = "10px monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = STRUCT.textDim;
+    ctx.fillText("elevator wait", lx, ly - 8);
+    for (let i = 0; i < 30; i++) {
+      const [r, g, b] = heatRGB(i / 29);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(lx + i * 4, ly, 4, 8);
+    }
+    ctx.fillStyle = STRUCT.textDim;
+    ctx.fillText("short", lx + 124, ly + 4);
+    ctx.textAlign = "right";
+    ctx.fillText("long", lx + 120 + 60, ly + 4);
+  }
 }
 
 function drawFloor(
@@ -185,6 +223,23 @@ function drawFloor(
       ctx.moveTo(sx + CELL_W / 2, y);
       ctx.lineTo(sx + CELL_W / 2, y + CELL_H);
       ctx.stroke();
+    }
+  }
+
+  // Wait-time heatmap overlay (M2 diagnostic).
+  if (view.heatmap) {
+    const wait = state.waitByFloor[n];
+    if (wait !== undefined && wait > 0.5) {
+      const t = Math.min(1, wait / 30);
+      const [r, g, b] = heatRGB(t);
+      ctx.fillStyle = `rgba(${r},${g},${b},0.26)`;
+      ctx.fillRect(x0, y, TOWER_PX_W, CELL_H);
+      ctx.fillStyle = `rgba(${r},${g},${b},0.95)`;
+      ctx.fillRect(x0, y, 4, CELL_H);
+      ctx.font = "9px monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(fmtWait(wait), x0 + TOWER_PX_W - 5, y + CELL_H / 2);
     }
   }
 

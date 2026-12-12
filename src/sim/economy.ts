@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { difficultyDef } from "./difficulty";
 import { DEMAND_PER_PERSON } from "./tenants";
 import { type GameState } from "./types";
 
@@ -37,9 +38,10 @@ export function applyDay(state: GameState): void {
       slot.ticketWeighted += d.ticket * d.demandCap;
     }
   }
+  const demandMult = difficultyDef(state).demandMult;
   for (const kind of Object.keys(supplyByKind)) {
     const sup = supplyByKind[kind];
-    const demand = base * (DEMAND_PER_PERSON[kind] ?? 0);
+    const demand = base * (DEMAND_PER_PERSON[kind] ?? 0) * demandMult;
     const served = Math.min(demand, sup.cap);
     const avgTicket = sup.cap > 0 ? sup.ticketWeighted / sup.cap : 0;
     tickets += served * avgTicket;

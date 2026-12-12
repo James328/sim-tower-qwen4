@@ -29,6 +29,7 @@
           <button id="btn-4x" class="speedbtn" title="Faster">▶▶▶</button>
         </div>
         <div class="stat">
+          <button id="btn-stats" title="Stats dashboard">Stats</button>
           <button id="btn-save" title="Save game">Save</button>
           <button id="btn-new" title="Start a new tower">New</button>
         </div>
@@ -50,6 +51,14 @@
             <h2>Build</h2>
             <div id="palette-groups"></div>
           </section>
+          <section id="complaints">
+            <h2>Tenant mood</h2>
+            <div id="complaints-body"><p class="dim">All quiet — for now.</p></div>
+          </section>
+          <section id="goals">
+            <h2>Goals</h2>
+            <div id="goals-body"></div>
+          </section>
           <section id="inspector" class="hidden">
             <h2>Elevator</h2>
             <div id="inspector-body"></div>
@@ -68,6 +77,27 @@
 
       <div id="toasts"></div>
       <div id="overlay" class="hidden"><div id="overlay-card"></div></div>
+
+      <div id="stats-modal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>Tower stats</h2>
+            <button id="stats-close" title="Close">✕</button>
+          </div>
+          <div id="stats-body"></div>
+        </div>
+      </div>
+
+      <div id="new-dialog" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>Start a new tower</h2>
+            <button id="new-cancel" title="Cancel">✕</button>
+          </div>
+          <p class="dim">Choose a difficulty. Your current save stays until the new tower is saved over it.</p>
+          <div id="new-presets"></div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
