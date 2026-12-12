@@ -1,5 +1,6 @@
 import { def, isUnitKind } from "./defs";
 import { makeRng, nextChance, nextRange } from "./rng";
+import { scenarioById } from "./scenarios";
 import {
   MAX_FLOOR,
   MIN_FLOOR,
@@ -68,6 +69,12 @@ export function canBuild(state: GameState, floor: number, col: number, id: strin
     if (floor !== maxBuiltFloor(state) + 1 && floor !== maxBuiltFloor(state))
       return { ok: false, msg: "The Beacon must crown the top of the tower" };
   }
+  // Scenario constraints (M3): height caps and banned facilities.
+  const sc = state.scenario ? scenarioById(state.scenario.id) : undefined;
+  if (sc?.constraints.maxFloor !== undefined && floor > sc.constraints.maxFloor)
+    return { ok: false, msg: `Height limit in this scenario: floor ${sc.constraints.maxFloor}` };
+  if (sc?.constraints.forbid?.includes(id))
+    return { ok: false, msg: `${d.name} is not allowed in this scenario` };
   if (state.cash < d.cost) return { ok: false, msg: "Not enough cash" };
   return { ok: true };
 }
@@ -123,6 +130,12 @@ export function placeElevator(
   if (top - bottom + 1 > (d.spanMax ?? 0))
     return { ok: false, msg: `Span exceeds ${d.spanMax} floors` };
   if (d.unlockStars > state.stars) return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
+  // Scenario constraints (M3) apply to shafts too.
+  const sc = state.scenario ? scenarioById(state.scenario.id) : undefined;
+  if (sc?.constraints.forbid?.includes(id))
+    return { ok: false, msg: `${d.name} is not allowed in this scenario` };
+  if (sc?.constraints.maxFloor !== undefined && top > sc.constraints.maxFloor)
+    return { ok: false, msg: `Height limit in this scenario: floor ${sc.constraints.maxFloor}` };
   if (unitAt(state, col)) return { ok: false, msg: "Column already has an elevator" };
   for (let n = bottom; n <= top; n++) {
     if (cellAt(state, n, col) !== null) return { ok: false, msg: "Shaft blocked by rooms" };

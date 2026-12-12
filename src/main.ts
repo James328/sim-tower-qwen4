@@ -1,4 +1,5 @@
-import { advance, newGame } from "./sim/game";
+import { advance, newGame, startDaily, startScenario } from "./sim/game";
+import { encodeShareCode, isTamperedCode, parseDailyHash, dailyScore } from "./sim/daily";
 import {
   build,
   canBuild,
@@ -22,7 +23,7 @@ import {
   type DragPreview,
   type HoverInfo,
 } from "./render/renderer";
-import { Hud, type Tool } from "./ui/hud";
+import { Hud, type NewGameAction, type Tool } from "./ui/hud";
 import { closeStats, statsIsOpen } from "./ui/stats";
 
 // Entry point: owns the rAF loop, input handling and camera. The simulation
@@ -34,7 +35,11 @@ const wrap = document.getElementById("canvas-wrap")!;
 
 const TICK_MS = 250; // real ms per sim tick at 1x speed
 
-let state: GameState = loadGame() ?? newGame((Date.now() % 2147483647) >>> 0);
+function randomSeed(): number {
+  return (Date.now() % 2147483647) >>> 0;
+}
+
+let state: GameState = loadGame() ?? newGame(randomSeed());
 let speed = 1;
 let tool: Tool = { kind: "facility", id: "office" };
 let selectedUnit: number | null = null;
@@ -44,6 +49,23 @@ const camera: Camera = { scrollY: -300 };
 let accum = 0;
 let lastTime = performance.now();
 let lastAutoSaveDay = Math.floor(state.tick / TICKS_PER_DAY);
+let dailyUrlSet = false;
+
+function startRun(action: NewGameAction): void {
+  if (action.mode === "free") {
+    state = newGame(randomSeed(), action.difficulty);
+  } else if (action.mode === "scenario") {
+    state = startScenario(action.id) ?? state;
+  } else {
+    state = startDaily(action.date);
+  }
+  selectedUnit = null;
+  camera.scrollY = -300;
+  lastAutoSaveDay = 0;
+  dailyUrlSet = false;
+  speed = 1;
+  syncSpeedButtons();
+}
 
 const hud = new Hud({
   onTool: (t) => {
@@ -57,12 +79,7 @@ const hud = new Hud({
     saveGame(state);
     hud.toast("Game saved.", "good");
   },
-  onNewGame: (difficulty) => {
-    state = newGame((Date.now() % 2147483647) >>> 0, difficulty);
-    selectedUnit = null;
-    camera.scrollY = -300;
-    lastAutoSaveDay = 0;
-  },
+  onNewGame: (action) => startRun(action),
   onPayRansom: () => undefined, // handled inside the HUD via events.ts
   onTrustSecurity: () => undefined,
   onCars: (id, delta) => {
@@ -83,6 +100,20 @@ const hud = new Hud({
     }
   },
 });
+
+// Incoming daily challenge/invite from the URL hash (M3, honor system).
+function handleDailyHash(): void {
+  const parsed = parseDailyHash(location.hash);
+  if (!parsed) {
+    const m = /^#d=(.+)$/.exec(location.hash);
+    if (m && isTamperedCode(decodeURIComponent(m[1]))) {
+      hud.toast("That challenge code doesn't check out — it may have been edited.", "bad");
+    }
+    return;
+  }
+  hud.showDailyInvite(parsed);
+}
+handleDailyHash();
 
 // ---- canvas sizing ----
 
@@ -193,7 +224,10 @@ window.addEventListener("keydown", (e) => {
     hud.toggleHeatmap();
   } else if (e.key === "Escape") {
     if (statsIsOpen()) closeStats();
-    else document.getElementById("new-dialog")!.classList.add("hidden");
+    else {
+      document.getElementById("new-dialog")!.classList.add("hidden");
+      document.getElementById("daily-dialog")!.classList.add("hidden");
+    }
     selectedUnit = null;
     drag = null;
   }
@@ -232,6 +266,13 @@ function frame(now: number): void {
   if (day - lastAutoSaveDay >= 5) {
     lastAutoSaveDay = day;
     saveGame(state);
+  }
+
+  // Once a daily run ends, make the URL itself shareable: #d=<share code>.
+  if (state.daily && state.flags.over && !dailyUrlSet) {
+    dailyUrlSet = true;
+    const code = encodeShareCode(state.daily.date, dailyScore(state));
+    history.replaceState(null, "", `#d=${code}`);
   }
 
   const alpha = speed > 0 ? Math.min(1, accum / TICK_MS) : 1;

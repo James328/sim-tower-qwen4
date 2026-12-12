@@ -1,11 +1,13 @@
 import { applyDay } from "./economy";
+import { DAILY_DAYS, dailyScore, dailySeed, generateDailyTower } from "./daily";
 import { DEFAULT_DIFFICULTY, difficultyDef, type Difficulty } from "./difficulty";
 import { ageRequests, generateRequests, stepElevators } from "./elevators";
 import { checkDayEvents } from "./events";
 import { recordDay } from "./history";
 import { checkGoals } from "./goals";
 import { checkWin } from "./progression";
-import { dayTenants, updateTenants } from "./tenants";
+import { checkScenario, scenarioById } from "./scenarios";
+import { dayOf, dayTenants, updateTenants } from "./tenants";
 import {
   SAVE_VERSION,
   TICKS_PER_DAY,
@@ -46,8 +48,34 @@ export function newGame(seed: number, difficulty: Difficulty = DEFAULT_DIFFICULT
     beaconBuilt: false,
     history: [],
     goalsDone: [],
+    scenario: null,
+    daily: null,
     notices: [],
   };
+}
+
+// Start a hand-crafted scenario run (M3). The scenario's own seed and
+// difficulty come from its definition, so every player gets the same map.
+export function startScenario(id: string): GameState | null {
+  const def = scenarioById(id);
+  if (!def) return null;
+  const s = newGame(def.seed, def.difficulty);
+  def.setup(s);
+  s.scenario = { id: def.id, done: [] };
+  s.notices.push({ kind: "info", text: `Scenario — ${def.name}: ${def.tagline}` });
+  return s;
+}
+
+// Start the daily challenge for a UTC date (M3): same date → same tower.
+export function startDaily(date: string): GameState {
+  const s = newGame(dailySeed(date), "normal");
+  generateDailyTower(s);
+  s.daily = { date, days: DAILY_DAYS };
+  s.notices.push({
+    kind: "info",
+    text: `Daily challenge — ${date}. ${DAILY_DAYS} days, one score. Everyone gets this same tower.`,
+  });
+  return s;
 }
 
 export function advance(state: GameState): void {
@@ -62,14 +90,28 @@ export function advance(state: GameState): void {
   updateTenants(state);
 
   // Day rollover: settle money, grow tenants, snapshot history, roll events,
-  // check progression and the goal ladder.
+  // then check progression. Scenario/daily runs swap the free-build ladder for
+  // their own objective checks, and scenarios can opt out of random events.
   if (state.tick % TICKS_PER_DAY === 0) {
     applyDay(state);
     dayTenants(state);
     recordDay(state);
-    checkDayEvents(state);
-    checkGoals(state);
-    checkWin(state);
+    const sc = state.scenario ? scenarioById(state.scenario.id) : undefined;
+    if (!sc?.constraints.noEvents) checkDayEvents(state);
+    if (state.scenario || state.daily) {
+      checkScenario(state);
+    } else {
+      checkGoals(state);
+      checkWin(state);
+    }
+    // Daily runs end at the day limit: final score, run over.
+    if (state.daily && !state.flags.over && dayOf(state) > state.daily.days) {
+      state.flags.over = true;
+      state.notices.push({
+        kind: "win",
+        text: `Challenge over — final score ${dailyScore(state).toLocaleString()}.`,
+      });
+    }
   }
 }
 

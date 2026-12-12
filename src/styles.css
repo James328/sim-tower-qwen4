@@ -148,7 +148,7 @@ button:disabled:hover { border-color: #35455a; }
 /* ---- M2: modals (stats dashboard, new-game dialog) ---- */
 /* Same specificity trap as #overlay: the id-level display must be paired
    with .hidden or the modal would never hide. */
-#stats-modal.hidden, #new-dialog.hidden { display: none; }
+#stats-modal.hidden, #new-dialog.hidden, #daily-dialog.hidden { display: none; }
 .modal {
   position: fixed; inset: 0; background: rgba(8, 12, 18, 0.75);
   display: flex; align-items: center; justify-content: center; z-index: 30;
@@ -167,7 +167,7 @@ button:disabled:hover { border-color: #35455a; }
   color: var(--dim);
 }
 .modal-head button { padding: 2px 9px; }
-#new-dialog .modal-card { width: 460px; }
+#new-dialog .modal-card { width: 520px; }
 #new-dialog p { margin: 0 0 12px; font-size: 13px; }
 #new-presets { display: flex; flex-direction: column; gap: 8px; }
 .preset-btn {
@@ -175,6 +175,30 @@ button:disabled:hover { border-color: #35455a; }
   padding: 10px 14px; text-align: left; font-size: 13px;
 }
 .preset-btn .preset-meta { font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* ---- M3: new-dialog sections, daily result card ---- */
+.dlg-section {
+  margin: 16px 0 8px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--dim); font-weight: 500;
+}
+#new-scenarios, #new-daily { display: flex; flex-direction: column; gap: 8px; }
+.dlg-actions { display: flex; gap: 8px; margin-top: 14px; }
+.dlg-actions .primary { background: var(--accent); color: #10161f; border-color: var(--accent); }
+#daily-dialog-body p { margin: 0 0 4px; font-size: 13px; }
+.daily-score {
+  font-size: 40px; font-weight: 700; text-align: center;
+  font-variant-numeric: tabular-nums; margin-top: 4px;
+}
+.daily-score-cap { text-align: center; margin-bottom: 14px; font-size: 12px; }
+.daily-breakdown { margin: 0 auto 14px; max-width: 320px; }
+.daily-share {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin-bottom: 4px; flex-wrap: wrap;
+}
+.daily-share code {
+  background: var(--code-bg, #1c2733); border: 1px solid #35455a; border-radius: 6px;
+  padding: 4px 10px; font-size: 12px; user-select: all;
+}
 
 /* ---- M2: stats dashboard ---- */
 #stats-body { display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
