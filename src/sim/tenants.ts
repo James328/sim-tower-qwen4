@@ -1,6 +1,8 @@
 import { def } from "./defs";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
+import { hasEffect } from "./effects";
+import { footfallMult, seasonOf } from "./seasons";
 import { TICKS_PER_DAY, type GameState } from "./types";
 
 // Aggregate tenant model (M1): no individual agents yet — population is
@@ -184,9 +186,13 @@ export function updateTenants(state: GameState): void {
   // Visitors are drawn by food/shopping/recreation supply and the tower's fame.
   const alloc = computeAllocation(state);
   const funCap = alloc.facilityFloors.reduce((s, f) => s + f.cap, 0);
+  // M5: footfall follows the season (and the festival day); a viral moment
+  // multiplies whatever the season allows.
   const visitorTarget = Math.min(
     funCap * 0.9,
-    (state.people.residents + state.people.workers) * 0.6 + 40 * state.stars,
+    ((state.people.residents + state.people.workers) * 0.6 + 40 * state.stars) *
+      footfallMult(seasonOf(state)) *
+      (hasEffect(state, "viral") ? 1.4 : 1),
   );
   state.people.visitors += (visitorTarget - state.people.visitors) * 0.02;
   state.people.visitors = Math.max(0, state.people.visitors);

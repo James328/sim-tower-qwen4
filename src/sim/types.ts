@@ -109,6 +109,14 @@ export interface BombState {
   securityChoice: boolean;
 }
 
+// M5 timed effects (strikes, construction booms/busts, viral moments).
+// Plain data with an inclusive last day; pruned at each rollover.
+export type EffectKind = "strike" | "boom" | "bust" | "viral";
+export interface ActiveEffect {
+  kind: EffectKind;
+  untilDay: number;
+}
+
 export interface People {
   residents: number;
   workers: number;
@@ -186,6 +194,8 @@ export interface GameState {
   vip: VipState | null;
   vipCooldownUntilDay: number;
   bomb: BombState | null;
+  effects: ActiveEffect[]; // M5 timed effects (additive field)
+  eventNext: Record<string, number>; // M5: first day each event kind may fire
   bankruptDays: number;
   flags: { won: boolean; over: boolean };
   builtTypes: string[]; // distinct facility ids ever built (variety metric)

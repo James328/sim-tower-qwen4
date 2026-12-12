@@ -1,4 +1,5 @@
 import { def, isUnitKind } from "./defs";
+import { buildCost } from "./effects";
 import { makeRng, nextChance, nextRange } from "./rng";
 import { scenarioById } from "./scenarios";
 import {
@@ -75,7 +76,7 @@ export function canBuild(state: GameState, floor: number, col: number, id: strin
     return { ok: false, msg: `Height limit in this scenario: floor ${sc.constraints.maxFloor}` };
   if (sc?.constraints.forbid?.includes(id))
     return { ok: false, msg: `${d.name} is not allowed in this scenario` };
-  if (state.cash < d.cost) return { ok: false, msg: "Not enough cash" };
+  if (state.cash < buildCost(state, d)) return { ok: false, msg: "Not enough cash" };
   return { ok: true };
 }
 
@@ -86,7 +87,7 @@ export function build(state: GameState, floor: number, col: number, id: string):
   const d = def(id);
   if (!state.floors[floor]) state.floors[floor] = { cells: new Array(TOWER_WIDTH).fill(null) };
   state.floors[floor].cells[col] = id;
-  state.cash -= d.cost;
+  state.cash -= buildCost(state, d);
   if (!state.builtTypes.includes(id)) state.builtTypes.push(id);
   state.builtTypes.sort();
   if (id === "beacon") state.beaconBuilt = true;

@@ -1,4 +1,5 @@
 import { DEFAULT_DIFFICULTY } from "./difficulty";
+import { initialEventNext } from "./effects";
 import { SAVE_VERSION, type GameState } from "./types";
 
 // Versioned localStorage saves. GameState is plain JSON-serializable data, so
@@ -30,6 +31,9 @@ export function loadGame(): GameState | null {
     // M3 additive fields: free-build runs predate scenarios/dailies.
     s.scenario = s.scenario ?? null;
     s.daily = s.daily ?? null;
+    // M5 additive fields: timed effects and the event cooldown book.
+    s.effects = Array.isArray(s.effects) ? s.effects : [];
+    s.eventNext = s.eventNext ?? initialEventNext();
     return s;
   } catch {
     return null;

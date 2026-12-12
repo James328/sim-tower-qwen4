@@ -174,9 +174,55 @@ reload the running game page (inject via a same-origin non-game page first).
   overlay + share URL, incoming `#d=` invite dialog, tampered code rejected
   with a toast, 0 console errors.
 
+## M4 — Green tower (2026-12-12)
+
+- **No new stored state**: the whole green layer is a pure derivation from
+  `GameState` in `src/sim/green.ts` (`computeGreen` → `GreenReport`), so old
+  saves need no migration and the sim stays deterministic. The only stored
+  addition is `DayStats.green` (daily premium), written at every rollover;
+  UI coalesces with `?? 0`.
+- **Facilities** (`defs.ts`, category `"green"`, all 2★): Solar Array
+  ($2,400, +12 energy), Vertical Garden ($1,800, −relief 2, water/energy draw,
+  counts for garden coverage), Water Recycler ($2,800, +30 water cap, 3 energy),
+  Waste Processor ($2,000, +2 energy from waste, water draw, waste demand).
+  Glyphs S/G/W/B — plain Latin chars, no tofu in font-poor environments.
+  Existing facilities gained small `energyUse` values (office 2, condo 1, …).
+- **Energy**: `GRID_ALLOWANCE` 30 free units/day + solar/waste-to-energy
+  generation vs. facility load. **Water**: `WATER_MAINS` 40 + `waterGen` vs.
+  `waterUse` + population draw (residents 0.05, workers 0.04, guests 0.1,
+  visitors 0.02 per day). Shortfalls bill `ENERGY_PRICE` 1.0 / `WATER_PRICE`
+  1.5 per unit per day (`economy.applyDay`, `DayStats.green`).
+- **Stress**: gentle term in `greenStressTerm` (exported pure for tests):
+  `100·stressMult·(0.01·energyFrac + 0.03·waterFrac)`. Weights tuned down
+  from the original 0.05/0.04 because the Bottleneck scenario's legacy tower
+  (117+ unit load, no green) sat at stress ~36 against its "stable" objective
+  of ≤35; at 0.01 energy it dips to 34.5 and the M3 balance tests pass again.
+  Margin is thin (0.5) — re-run `tests/m3-balance.test.ts` if these change.
+- **Eco rating** 0–100 = 100×(0.35·greenShare + 0.25·energySelf +
+  0.2·waterSelf + 0.2·gardenCoverage); greenShare saturates at 1/8 green
+  cells. Self-sufficiency components count only when there is a load to cover
+  (an empty tower is Grey, not certified for supplying nobody). Tiers:
+  ≥70 Pioneering, ≥50 Green, ≥30 Certified, else Grey (`ecoTier`).
+- **Star gate**: 4★ needs eco ≥ 35, 5★ ≥ 55 (`STAR_THRESHOLDS.eco`, checked
+  in `starReady`). Because VIP scheduling consults `starReady`, the gate
+  propagates: no eco, no VIP, no star.
+- **Green events** (`events.ts`): at eco ≥ 30, ~3%/day × eventMult (cap 25%):
+  a cash grant ($800 + eco×40) or an eco award ($500 + eco×25, stress −8).
+  Good notices; seeded RNG like every other event.
+- **UI**: "Green" palette group between Services and Transport; sidebar
+  "Tower systems" panel (energy/water load-vs-capacity bars, red when short,
+  eco bar + tier, premium hint); "Grid & water premium" row in the stats
+  dashboard. Also replaced the pause button glyph (U+23F8 missing from the
+  headless font) with `II`.
+- Verified: 96/96 tests (`tests/m4.test.ts`: premium arithmetic, solar/waterrec
+  coverage, rollover ledger identity, stress term, eco climb + 4★ gate, event
+  determinism, pre-M4 save compatibility), `tsc` clean. Headless Chromium
+  (shots 18–21): Green group, systems panel bars/tier, S/G/W/B glyphs,
+  premium hint, 0 console errors.
+
 ## To-do
 
-- [ ] M4+: green tower, seasons/events, blueprint sharing, campaign themes,
+- [ ] M5+: seasons & richer events, blueprint sharing, campaign themes,
       visible walking agents (M7).
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
