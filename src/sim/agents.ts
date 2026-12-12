@@ -62,10 +62,15 @@ function shaftColFor(s: GameState, floor: number, x: number): number | null {
   return best;
 }
 
+// Floors people can actually stand on: at least one real room. A crown of
+// beacon (or an empty floor the beacon happens to sit on) is not a floor.
 function builtFloors(s: GameState): number[] {
   const out: number[] = [];
   const top = maxBuiltFloor(s);
-  for (let f = 0; f <= top; f++) if (s.floors[f]) out.push(f);
+  for (let f = 0; f <= top; f++) {
+    const cells = s.floors[f]?.cells;
+    if (cells && cells.some((c) => c !== null && c !== "beacon")) out.push(f);
+  }
   return out;
 }
 
@@ -96,6 +101,14 @@ export function updateAgents(layer: AgentLayer, s: GameState, dt: number): void 
   }
 
   for (const a of layer.agents) {
+    // Floor stopped being walkable (demolished, or only a beacon left):
+    // drop back to idle and pick a new destination next tick.
+    if (a.mode !== "ride" && !floors.includes(a.floor)) {
+      a.mode = "idle";
+      a.unitId = null;
+      a.carIndex = -1;
+      a.idleUntil = 0;
+    }
     switch (a.mode) {
       case "idle": {
         if (layer.t < a.idleUntil) break;
