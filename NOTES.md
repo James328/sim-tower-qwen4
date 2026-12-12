@@ -274,11 +274,45 @@ reload the running game page (inject via a same-origin non-game page first).
 - Note: the `🖱` select-tool glyph renders as tofu in headless Chromium (no
   emoji font) — pre-existing, deferred to M7 accessibility pass.
 
+## M7 — Polish (2026-12-12)
+
+- **Sandbox** (`src/sim/difficulty.ts`): 4th difficulty — `eventMult: 0` (so VIP
+  cooldown is Infinity and event probabilities are 0), big start cash, and
+  `isSandbox()` bypasses the star gates in `canBuild`/`placeElevator`/palette
+  locks. New-dialog preset button under a "Sandbox" section.
+- **Construction undo** (`src/sim/undo.ts`): `takeBuildSnapshot` deep-copies
+  (structuredClone) the build slice — floors, units, nextUnitId, cash,
+  builtTypes, beaconBuilt — onto an `UndoStack` (limit 25). `pushUndo` runs
+  before build/demolish/shaft place/remove in main.ts and the snapshot is popped
+  when the op fails. Time is never rewound: undo is construction-only. Keybinds:
+  `z` or `Ctrl/Cmd+Z`.
+- **Tenant agents** (`src/sim/agents.ts`): pure visualisation layer — walk /
+  wait / ride / idle state machine over the aggregate sim, capped at 40 dots,
+  on its own RNG stream (`seed ^ 0x51ed5`), never `state.rngS`; the sim never
+  reads agents (tests assert `JSON.stringify(state)` unchanged). Dots drawn in
+  main.ts after `drawTower`, inside the zoom transform.
+- **Achievements** (`src/sim/achievements.ts`): 8 defs (opening-night,
+  high-rise, skyline, crowded-streets, tycoon, express-line, green-pioneer,
+  century) checked at day rollover via `checkAchievements`, ids stored in
+  `state.achievements` (save default `[]` for pre-M7 saves), notice posted on
+  unlock, names recapped on the win/scenario overlays.
+- **Input & a11y**: pointer events throughout — select-tool drag pans
+  (`scrollY -= dy/zoom`), two-finger pinch and ctrl+wheel zoom (clamped
+  0.6–1.8, canvas transform in main.ts only), tap inspects shafts. `touch-action:
+  none` on the canvas; `#main` stacks under 820px. Toolbar gains **CB**
+  (colour-blind palette, `src/render/palette.ts`) and **RM** (reduced motion:
+  freezes agent updates and interpolation alpha) toggles; select tool relabelled
+  "Sel" (fixes the tofu glyph).
+- Verified: 128/128 tests (`tests/m7.test.ts` 11: sandbox gates/cash/no-events
+  over 120 days + save round trip, undo of build/demolish/place/remove incl.
+  limit trim and deep-copy isolation, deterministic achievement unlocks +
+  legacy-save default, agent layer untouched-sim + seed determinism + empty
+  with no demand), `tsc` clean. Headless Chromium (shots 25–28): sandbox run
+  with shaft + 31 agent dots, build-then-`z` undo, CB/RM toggles, ctrl+wheel
+  zoom 1→1.3, narrow-column layout, 0 console errors.
+
 ## To-do
 
-- [ ] M7: visible tenant agents, construction undo, sandbox mode, touch
-      controls, accessibility (color-blind palette, keyboard, reduced motion),
-      achievements + post-win recap.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
