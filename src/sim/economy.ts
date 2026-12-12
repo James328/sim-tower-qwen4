@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { BUST_UPKEEP_MULT, hasEffect } from "./effects";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
 import { DEMAND_PER_PERSON } from "./tenants";
@@ -64,6 +65,8 @@ export function applyDay(state: GameState): void {
     elevUpkeep += u.carCount * (d.carUpkeep ?? 0);
   }
   upkeep += elevUpkeep;
+  // M5: a market bust inflates every maintenance bill.
+  if (hasEffect(state, "bust")) upkeep = Math.round(upkeep * BUST_UPKEEP_MULT);
   s.upkeep = upkeep;
   s.elevatorUpkeep = elevUpkeep;
 

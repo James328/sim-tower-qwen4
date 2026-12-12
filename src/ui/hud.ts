@@ -3,9 +3,11 @@ import { computeComplaints } from "../sim/complaints";
 import { DAILY_DAYS, dailyScore, encodeShareCode, todayUTC } from "../sim/daily";
 import { DIFFICULTIES, type Difficulty } from "../sim/difficulty";
 import { payRansom, trustSecurity } from "../sim/events";
+import { EFFECT_LABEL, nowDay } from "../sim/effects";
 import { computeGreen, ecoTier } from "../sim/green";
 import { GOALS, currentGoal, type Goal } from "../sim/goals";
 import { SCENARIOS, scenarioById } from "../sim/scenarios";
+import { seasonOf } from "../sim/seasons";
 import { dayOf } from "../sim/tenants";
 import { TICKS_PER_DAY, type GameState } from "../sim/types";
 import { facilityColor } from "../render/palette";
@@ -339,7 +341,9 @@ export class Hud {
     const g = computeGreen(s);
     const ePct = g.energyLoad > 0 ? Math.min(100, Math.round((g.energyLoad / g.energySupply) * 100)) : 0;
     const wPct = g.waterLoad > 0 ? Math.min(100, Math.round((g.waterLoad / g.waterCap) * 100)) : 0;
-    const sig = `${g.energySupply}/${g.energyLoad}|${Math.round(g.waterCap)}/${Math.round(g.waterLoad)}|${g.eco}`;
+    const sig =
+      `${g.energySupply}/${g.energyLoad}|${Math.round(g.waterCap)}/${Math.round(g.waterLoad)}|${g.eco}` +
+      `|${s.effects.map((e) => `${e.kind}${e.untilDay}`).join(",")}`;
     if (sig === this.systemsSig) return;
     this.systemsSig = sig;
 
@@ -392,6 +396,24 @@ export class Hud {
     ecoBar.appendChild(ecoFill);
     ecoWrap.append(ecoHead, ecoBar);
     body.appendChild(ecoWrap);
+
+    // M5: season notes and active timed effects.
+    const info = seasonOf(s);
+    const today = nowDay(s);
+    const bits: string[] = [];
+    if (info.name === "Winter") bits.push("Winter heating: +25% energy load.");
+    if (info.name === "Summer") bits.push("Summer cooling: +20% energy load.");
+    if (info.festival) bits.push("Festival day: footfall +30% today.");
+    for (const e of s.effects) {
+      if (e.untilDay < today) continue;
+      bits.push(`${EFFECT_LABEL[e.kind]}: ${e.untilDay - today + 1}d left.`);
+    }
+    if (bits.length > 0) {
+      const note = document.createElement("div");
+      note.className = "dim complaint-hint";
+      note.textContent = bits.join(" ");
+      body.appendChild(note);
+    }
 
     const hint = document.createElement("div");
     hint.className = "dim complaint-hint";
@@ -523,6 +545,8 @@ export class Hud {
   private updateStatus(s: GameState): void {
     const day = Math.floor(s.tick / TICKS_PER_DAY) + 1;
     $("st-day").textContent = s.daily ? `${Math.min(day, s.daily.days)}/${s.daily.days}` : String(day);
+    const info = seasonOf(s);
+    $("st-season").textContent = info.festival ? `${info.name} · festival` : info.name;
     const mins = (s.tick % TICKS_PER_DAY) * 30;
     const hh = String(Math.floor((6 + mins / 60) % 24)).padStart(2, "0");
     const mm = String(mins % 60).padStart(2, "0");

@@ -1,6 +1,7 @@
 import { applyDay } from "./economy";
 import { DAILY_DAYS, dailyScore, dailySeed, generateDailyTower } from "./daily";
 import { DEFAULT_DIFFICULTY, difficultyDef, type Difficulty } from "./difficulty";
+import { initialEventNext, pruneEffects } from "./effects";
 import { ageRequests, generateRequests, stepElevators } from "./elevators";
 import { checkDayEvents } from "./events";
 import { recordDay } from "./history";
@@ -42,6 +43,8 @@ export function newGame(seed: number, difficulty: Difficulty = DEFAULT_DIFFICULT
     vip: null,
     vipCooldownUntilDay: 5,
     bomb: null,
+    effects: [],
+    eventNext: initialEventNext(),
     bankruptDays: 0,
     flags: { won: false, over: false },
     builtTypes: [],
@@ -93,6 +96,7 @@ export function advance(state: GameState): void {
   // then check progression. Scenario/daily runs swap the free-build ladder for
   // their own objective checks, and scenarios can opt out of random events.
   if (state.tick % TICKS_PER_DAY === 0) {
+    pruneEffects(state);
     applyDay(state);
     dayTenants(state);
     recordDay(state);

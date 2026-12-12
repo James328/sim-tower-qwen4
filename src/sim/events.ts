@@ -1,9 +1,11 @@
 import { def } from "./defs";
+import { addEffect, nowDay } from "./effects";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
 import { countCells, maxBuiltFloor } from "./tower";
 import { makeRng, nextChance, nextInt, nextRange } from "./rng";
 import { starReady } from "./progression";
+import { seasonOf } from "./seasons";
 import { dayOf } from "./tenants";
 import { TOWER_WIDTH, type GameState } from "./types";
 
@@ -17,6 +19,13 @@ export function checkDayEvents(state: GameState): void {
   checkVip(state, day, rng);
   checkBomb(state, day, rng);
   checkGreenEvent(state, rng);
+  checkFestival(state);
+  checkInspection(state, rng);
+  checkStrike(state, rng);
+  checkBoom(state, rng);
+  checkBust(state, rng);
+  checkViral(state, rng);
+  checkCelebrity(state, rng);
 
   state.rngS = rng.s;
 }
@@ -120,6 +129,101 @@ function checkGreenEvent(state: GameState, rng: ReturnType<typeof makeRng>): voi
     state.notices.push({
       kind: "good",
       text: `Eco award: +$${prize.toLocaleString()} and a city-wide cheer (stress −8).`,
+    });
+  }
+}
+
+// ---- M5: the wider pool — festival days, inspections, strikes, booms,
+// busts, viral moments and celebrity spots. Each kind has its own cooldown
+// (state.eventNext, an additive field) so the tower hears from the city at a
+// human pace; all rolls come from the seeded RNG.
+
+type Rng = ReturnType<typeof makeRng>;
+
+function dueNow(state: GameState, kind: string, base: number, jitter: number, rng: Rng): boolean {
+  const day = nowDay(state);
+  if (day < (state.eventNext[kind] ?? 0)) return false;
+  state.eventNext[kind] = day + base + nextInt(rng, jitter);
+  return true;
+}
+
+function checkFestival(state: GameState): void {
+  if (seasonOf(state).festival) {
+    state.notices.push({
+      kind: "info",
+      text: "Festival day — the whole city is out walking. Footfall surges for today.",
+    });
+  }
+}
+
+function checkInspection(state: GameState, rng: Rng): void {
+  if (!dueNow(state, "inspection", 40, 20, rng)) return;
+  if (countCells(state, "security") > 0 || state.people.stress < 45) {
+    state.notices.push({ kind: "good", text: "City inspection passed — safety paperwork in order." });
+  } else {
+    const fine = 1500;
+    state.cash -= fine;
+    state.people.stress = Math.min(100, state.people.stress + 5);
+    state.notices.push({
+      kind: "bad",
+      text: `City inspection failed: no security office and tense tenants. Fine $${fine.toLocaleString()}.`,
+    });
+  }
+}
+
+function checkStrike(state: GameState, rng: Rng): void {
+  if (!dueNow(state, "strike", 55, 20, rng)) return;
+  addEffect(state, "strike", 6);
+  state.notices.push({
+    kind: "bad",
+    text: "Elevator technicians on strike — cars crawl at 60% speed for 6 days.",
+  });
+}
+
+function checkBoom(state: GameState, rng: Rng): void {
+  if (!dueNow(state, "boom", 50, 20, rng)) return;
+  addEffect(state, "boom", 12);
+  state.notices.push({
+    kind: "good",
+    text: "Construction boom — build costs 25% off for the next 12 days.",
+  });
+}
+
+function checkBust(state: GameState, rng: Rng): void {
+  if (!dueNow(state, "bust", 55, 20, rng)) return;
+  addEffect(state, "bust", 10);
+  state.notices.push({
+    kind: "bad",
+    text: "Market bust — upkeep bills run +25% for 10 days.",
+  });
+}
+
+function checkViral(state: GameState, rng: Rng): void {
+  // Only towers with something to go viral about: green clout or a real attraction.
+  const eco = computeGreen(state).eco;
+  if (eco < 40 && countCells(state, "cinema") === 0 && countCells(state, "skylobby") === 0) return;
+  if (!dueNow(state, "viral", 45, 20, rng)) return;
+  addEffect(state, "viral", 6);
+  state.notices.push({
+    kind: "good",
+    text: "Viral moment — your tower is all over the feeds. Visitors surge for 6 days.",
+  });
+}
+
+function checkCelebrity(state: GameState, rng: Rng): void {
+  if (!dueNow(state, "celebrity", 35, 15, rng)) return;
+  const boost = 60 + state.stars * 20;
+  state.people.visitors += boost;
+  if (countCells(state, "hotel") > 0 || countCells(state, "restaurant") > 0) {
+    state.cash += 700;
+    state.notices.push({
+      kind: "good",
+      text: `A celebrity spotted your tower! +${boost} visitors and a $700 tip from the entourage.`,
+    });
+  } else {
+    state.notices.push({
+      kind: "good",
+      text: `A celebrity spotted your tower! +${boost} visitors — they couldn't find anywhere to stay.`,
     });
   }
 }

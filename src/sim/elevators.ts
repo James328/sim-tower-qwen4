@@ -1,4 +1,5 @@
 import { makeRng, nextFloat } from "./rng";
+import { STRIKE_SPEED_MULT, hasEffect } from "./effects";
 import { computeAllocation } from "./tenants";
 import { TICKS_PER_DAY, type Car, type ElevatorUnit, type GameState } from "./types";
 
@@ -262,7 +263,7 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
     return 0;
   }
 
-  const speed = speedOf(u);
+  const speed = speedOf(u) * (hasEffect(state, "strike") ? STRIKE_SPEED_MULT : 1);
   const cap = capOf(u);
 
   // No target: serve doors at the current floor first (otherwise requests

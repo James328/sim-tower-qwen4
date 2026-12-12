@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { energySeasonMult, seasonOf } from "./seasons";
 import type { GameState } from "./types";
 
 // M4 green systems: energy and water flow through the tower as capacity vs.
@@ -59,6 +60,9 @@ export function computeGreen(state: GameState): GreenReport {
   // Population draws water: homes, workplaces, hotels and shoppers.
   const p = state.people;
   waterLoad += p.residents * 0.05 + p.workers * 0.04 + p.guests * 0.1 + p.visitors * 0.02;
+
+  // M5: winter heating and summer cooling push the facility load up.
+  energyLoad *= energySeasonMult(seasonOf(state).name);
 
   const energyShort = Math.max(0, energyLoad - GRID_ALLOWANCE - energyGen);
   const waterShort = Math.max(0, waterLoad - waterGen);
