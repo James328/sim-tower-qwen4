@@ -220,9 +220,38 @@ reload the running game page (inject via a same-origin non-game page first).
   (shots 18–21): Green group, systems panel bars/tier, S/G/W/B glyphs,
   premium hint, 0 console errors.
 
+## M5 — Seasons & richer events (2026-12-12)
+
+- **Calendar** (`src/sim/seasons.ts`, pure leaf module): 30-day seasons,
+  four to the year, derived from the day number (`seasonOf`). Festival day =
+  day 15 of each season.
+- **Seasonal modifiers**: winter heating +25% / summer cooling +20% on facility
+  energy load (applied inside `computeGreen`, so eco and the premium move with
+  the weather); footfall multiplier on the visitor draw (summer 1.15, winter
+  0.85, festival ×1.3 stacked) in `updateTenants`.
+- **Timed effects** (`src/sim/effects.ts`; additive `GameState.effects`,
+  pruned at rollover): `strike` (elevator speed ×0.6, 6d), `boom` (build costs
+  ×0.75 via `buildCost`, 12d), `bust` (upkeep ×1.25, 10d), `viral` (visitor
+  target ×1.4, 6d). Celebrity visits are instant (visitors + tips), not stored.
+  Leaf module so tower/economy/elevators/tenants can import it without cycles.
+- **Event pool** (`events.ts`): inspections (pass if a security office exists
+  or stress < 45; fail = $1,500 fine + stress), strikes, booms, busts, viral
+  moments (gated on eco ≥ 40 or cinema/sky lobby), celebrity spots. Each kind
+  has its own cooldown in additive `state.eventNext`, seeded by
+  `EVENT_START_DAYS` (15–30) so the opening days stay calm; all rolls from the
+  seeded RNG. Festival notice once per festival day.
+- **UI**: season chip in the status bar ("Winter · festival"); seasonal and
+  active-effect notes (days left) in the tower systems panel.
+- Verified: 107/107 tests (`tests/m5.test.ts` 11: calendar wrap, seasonal
+  load/footfall arithmetic, boom discount 900→675, bust upkeep 538→673, effect
+  pruning, a seeded 365-day year producing every event kind, same-seed
+  determinism, calm opening, pre-M5 save defaults), `tsc` clean; M3 balance
+  tests unaffected by the new pool. Headless Chromium (shot 22): winter
+  festival chip, heating/festival/strike/boom notes, 0 console errors.
+
 ## To-do
 
-- [ ] M5+: seasons & richer events, blueprint sharing, campaign themes,
+- [ ] M6+: blueprint sharing, campaign themes,
       visible walking agents (M7).
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok

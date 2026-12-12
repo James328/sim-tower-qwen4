@@ -31,6 +31,7 @@
         </div>
         <div class="stat">
           <button id="btn-stats" title="Stats dashboard">Stats</button>
+          <button id="btn-blueprint" title="Save this design to your blueprint gallery (and copy its code)">Design</button>
           <button id="btn-save" title="Save game">Save</button>
           <button id="btn-new" title="Start a new tower">New</button>
         </div>
@@ -106,6 +107,22 @@
           <div id="new-scenarios"></div>
           <h3 class="dlg-section">Daily challenge</h3>
           <div id="new-daily"></div>
+          <h3 class="dlg-section">Blueprints</h3>
+          <div id="new-blueprints"></div>
+          <div class="bp-load-row">
+            <input id="bp-code" type="text" placeholder="Paste a blueprint code (SB1...)" spellcheck="false" autocomplete="off" />
+            <button id="bp-load">Load code</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="bp-dialog" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>Blueprint</h2>
+            <button id="bp-dismiss" title="Close">✕</button>
+          </div>
+          <div id="bp-dialog-body"></div>
         </div>
       </div>
 
