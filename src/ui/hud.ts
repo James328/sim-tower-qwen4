@@ -10,6 +10,9 @@ import { SCENARIOS, scenarioById } from "../sim/scenarios";
 import { seasonOf } from "../sim/seasons";
 import { parseBlueprint } from "../sim/blueprint";
 import { loadGallery, removeFromGallery } from "../sim/gallery";
+import { ACHIEVEMENTS } from "../sim/achievements";
+import { isSandbox } from "../sim/difficulty";
+import { setColorBlind, isColorBlind } from "../render/palette";
 import { dayOf } from "../sim/tenants";
 import { TICKS_PER_DAY, type GameState } from "../sim/types";
 import { facilityColor } from "../render/palette";
@@ -44,6 +47,7 @@ export interface HudCallbacks {
   onCars(id: number, delta: number): void;
   onToggleStop(id: number, floor: number): void;
   onRemoveElevator(id: number): void;
+  onReduceMotion(on: boolean): void; // M7 accessibility
 }
 
 function trafficText(u: { trafficEwma: number }): string {
@@ -96,8 +100,8 @@ export class Hud {
   private buildTools(): void {
     const wrap = $("tool-buttons");
     const defs: { key: string; label: string; tool: Tool; title: string }[] = [
-      { key: "select", label: "🖱", tool: { kind: "select" }, title: "Select / inspect elevators" },
-      { key: "demolish", label: "✕", tool: { kind: "demolish" }, title: "Demolish (30% refund)" },
+      { key: "select", label: "Sel", tool: { kind: "select" }, title: "Select / inspect elevators (drag to pan)" },
+      { key: "demolish", label: "✕", tool: { kind: "demolish", }, title: "Demolish (30% refund)" },
       { key: "elevator", label: "E", tool: { kind: "elevator", ekind: "standard" }, title: "Elevator: drag up a column" },
       { key: "express", label: "X", tool: { kind: "elevator", ekind: "express" }, title: "Express: drag up a column" },
     ];
@@ -115,6 +119,24 @@ export class Hud {
     this.heatBtn.title = "Wait-time heatmap (H)";
     this.heatBtn.addEventListener("click", () => this.toggleHeatmap());
     wrap.appendChild(this.heatBtn);
+    // M7 accessibility toggles: colour-blind palette and reduced motion.
+    const cbBtn = document.createElement("button");
+    cbBtn.textContent = "CB";
+    cbBtn.title = "Colour-blind-safe palette";
+    cbBtn.addEventListener("click", () => {
+      setColorBlind(!isColorBlind());
+      cbBtn.classList.toggle("active", isColorBlind());
+    });
+    wrap.appendChild(cbBtn);
+    const rmBtn = document.createElement("button");
+    rmBtn.textContent = "RM";
+    rmBtn.title = "Reduce motion: freeze car interpolation and agent dots";
+    rmBtn.addEventListener("click", () => {
+      const on = !rmBtn.classList.contains("active");
+      rmBtn.classList.toggle("active", on);
+      this.cb.onReduceMotion(on);
+    });
+    wrap.appendChild(rmBtn);
     this.refreshToolButtons();
   }
 
@@ -232,6 +254,20 @@ export class Hud {
       this.cb.onNewGame({ mode: "daily", date });
     });
     dailyWrap.appendChild(b);
+
+    // M7 sandbox: deep pockets, everything unlocked, no events.
+    const sbWrap = $("new-sandbox");
+    const sb = document.createElement("button");
+    sb.className = "preset-btn";
+    sb.innerHTML =
+      `<b>Sandbox</b>` +
+      `<span class="dim">${DIFFICULTIES.sandbox.blurb}</span>` +
+      `<span class="preset-meta">Deep pockets · no events · everything unlocked</span>`;
+    sb.addEventListener("click", () => {
+      this.hideNewDialog();
+      this.cb.onNewGame({ mode: "free", difficulty: "sandbox" });
+    });
+    sbWrap.appendChild(sb);
 
     // M6: blueprint gallery + paste-a-code loader.
     this.renderBlueprintGallery();
@@ -664,7 +700,7 @@ export class Hud {
 
   private updatePaletteLocks(s: GameState): void {
     for (const [id, b] of this.facButtons) {
-      const locked = def(id).unlockStars > s.stars;
+      const locked = !isSandbox(s) && def(id).unlockStars > s.stars;
       b.classList.toggle("locked", locked);
       b.disabled = locked;
       b.title = locked ? `Unlocks at ${def(id).unlockStars}★` : def(id).name;
@@ -815,6 +851,13 @@ export class Hud {
 
   private overlayKey = "";
 
+  // M7 post-win recap: unlocked achievements, names joined inline.
+  private achievementLine(s: GameState): string {
+    const got = ACHIEVEMENTS.filter((a) => s.achievements.includes(a.id));
+    if (got.length === 0) return "";
+    return `<p class="dim">Achievements ${got.length}/${ACHIEVEMENTS.length}: ${got.map((a) => a.name).join(" · ")}</p>`;
+  }
+
   private updateOverlay(s: GameState): void {
     const ov = $("overlay");
     const card = $("overlay-card");
@@ -833,7 +876,8 @@ export class Hud {
       ov.classList.remove("hidden");
       card.innerHTML =
         `<h1>Scenario complete</h1><p><b>${def?.name ?? "Scenario"}</b> — every objective met. ` +
-        `Final cash $${Math.round(s.cash).toLocaleString()} · ${Math.round(s.people.residents + s.people.workers).toLocaleString()} tenants · ${s.stars}★.</p>`;
+        `Final cash $${Math.round(s.cash).toLocaleString()} · ${Math.round(s.people.residents + s.people.workers).toLocaleString()} tenants · ${s.stars}★.</p>` +
+        this.achievementLine(s);
       const b = document.createElement("button");
       b.textContent = "Start a new run";
       b.addEventListener("click", () => this.showNewDialog());
@@ -841,8 +885,9 @@ export class Hud {
     } else if (key === "won") {
       ov.classList.remove("hidden");
       card.innerHTML =
-        "<h1>🏆 The Beacon shines</h1><p>Your 5★ tower crowns the skyline. Skyrise is complete — " +
-        `you served ${Math.round(s.lifetime.served).toLocaleString()} visits and earned $${Math.round(s.lifetime.earned).toLocaleString()}.</p>`;
+        "<h1>★ The Beacon shines</h1><p>Your 5★ tower crowns the skyline. Skyrise is complete — " +
+        `you served ${Math.round(s.lifetime.served).toLocaleString()} visits and earned $${Math.round(s.lifetime.earned).toLocaleString()}.</p>` +
+        this.achievementLine(s);
       const b = document.createElement("button");
       b.textContent = "Build a new tower";
       b.addEventListener("click", () => this.showNewDialog());

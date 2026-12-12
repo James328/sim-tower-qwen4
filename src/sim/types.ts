@@ -202,6 +202,7 @@ export interface GameState {
   beaconBuilt: boolean;
   history: DayRecord[]; // daily snapshots for the stats dashboard (M2)
   goalsDone: string[]; // ids of completed goal-ladder entries (M2)
+  achievements: string[]; // ids of unlocked achievements (M7)
   scenario: ScenarioState | null; // active scenario run (M3; null = free build)
   daily: DailyState | null; // active daily challenge run (M3; null = free build)
   notices: Notice[]; // drained by the UI each frame

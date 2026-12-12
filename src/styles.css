@@ -280,3 +280,13 @@ button:disabled:hover { border-color: #35455a; }
   font-family: var(--mono, monospace); background: var(--panel);
   color: var(--text); border: 1px solid #35455a; border-radius: 6px;
 }
+
+/* ---- M7: touch + responsive ---- */
+#game { touch-action: none; } /* pointer events own pan/pinch/build gestures */
+@media (max-width: 820px) {
+  #main { flex-direction: column; }
+  #sidebar {
+    width: 100%; max-height: 45vh; border-left: none;
+    border-top: 1px solid #2a3644;
+  }
+}

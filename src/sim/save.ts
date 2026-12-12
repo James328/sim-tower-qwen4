@@ -28,6 +28,8 @@ export function loadGame(): GameState | null {
     s.difficulty = s.difficulty ?? DEFAULT_DIFFICULTY;
     s.history = Array.isArray(s.history) ? s.history : [];
     s.goalsDone = Array.isArray(s.goalsDone) ? s.goalsDone : [];
+    // M7 additive fields.
+    s.achievements = Array.isArray(s.achievements) ? s.achievements : [];
     // M3 additive fields: free-build runs predate scenarios/dailies.
     s.scenario = s.scenario ?? null;
     s.daily = s.daily ?? null;

@@ -46,7 +46,44 @@ export const STRUCT = {
 };
 
 export function facilityColor(id: string): string {
-  return PALETTE[id] ?? "#888888";
+  return (colorBlind ? PALETTE_CB : PALETTE)[id] ?? "#888888";
+}
+
+// M7 accessibility: colour-blind-safe variant (Okabe-Ito hues). Cells also
+// carry letter glyphs, so colour is a secondary cue either way.
+const PALETTE_CB: Record<string, string> = {
+  office: "#0072B2",
+  condo: "#E69F00",
+  shop: "#CC79A7",
+  fastfood: "#D55E00",
+  restaurant: "#882255",
+  hotel: "#56B4E9",
+  cinema: "#009E73",
+  lobby: "#999999",
+  skylobby: "#6699CC",
+  medical: "#009E73",
+  parking: "#777777",
+  security: "#555555",
+  cleaning: "#AA9955",
+  recycling: "#009E73",
+  solar: "#F0E442",
+  vgarden: "#009E73",
+  waterrec: "#56B4E9",
+  wasteproc: "#AA9955",
+  escalator: "#CC79A7",
+  elevator: "#3D4A5C",
+  express: "#2D3A4C",
+  beacon: "#F0E442",
+};
+
+let colorBlind = false;
+
+export function setColorBlind(on: boolean): void {
+  colorBlind = on;
+}
+
+export function isColorBlind(): boolean {
+  return colorBlind;
 }
 
 // Darken/lighten a hex color by a factor (used for cell shading).

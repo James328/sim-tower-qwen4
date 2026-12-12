@@ -2,7 +2,7 @@
 // shows the blurbs when starting a new tower. Nothing here may touch the RNG
 // or wall-clock time — presets only shift numbers, never randomness.
 
-export type Difficulty = "easy" | "normal" | "hard";
+export type Difficulty = "easy" | "normal" | "hard" | "sandbox";
 
 export interface DifficultyDef {
   id: Difficulty;
@@ -42,9 +42,23 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
     stressMult: 1.2,
     blurb: "Thin funds, frequent crises, demanding tenants.",
   },
+  sandbox: {
+    id: "sandbox",
+    name: "Sandbox",
+    startCash: 10_000_000,
+    eventMult: 0,
+    demandMult: 1,
+    stressMult: 0.6,
+    blurb: "Deep pockets, every facility unlocked, no random events. Build freely.",
+  },
 };
 
 export const DEFAULT_DIFFICULTY: Difficulty = "normal";
+
+// Sandbox runs unlock every facility regardless of stars (M7).
+export function isSandbox(state: { difficulty?: Difficulty }): boolean {
+  return state.difficulty === "sandbox";
+}
 
 // Tolerant lookup: saves from older versions may lack the field.
 export function difficultyDef(state: { difficulty?: Difficulty }): DifficultyDef {
