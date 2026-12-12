@@ -1,5 +1,6 @@
 import { def } from "./defs";
 import { difficultyDef } from "./difficulty";
+import { computeGreen } from "./green";
 import { TICKS_PER_DAY, type GameState } from "./types";
 
 // Aggregate tenant model (M1): no individual agents yet — population is
@@ -152,6 +153,19 @@ export function computeDemand(state: GameState): DemandReport {
   return { demandMet: weightSum > 0 ? weightedMet / weightSum : 1, serviceMet, byKind };
 }
 
+// M4: running the tower short of energy or water keeps tenants on edge.
+// Exported (pure) so tests can pin the term without a full simulation.
+export function greenStressTerm(state: GameState): number {
+  const g = computeGreen(state);
+  const energyFrac = g.energyLoad > 0 ? Math.min(1, g.energyShort / g.energyLoad) : 0;
+  const waterFrac = g.waterLoad > 0 ? Math.min(1, g.waterShort / g.waterLoad) : 0;
+  return (
+    100 *
+    difficultyDef(state).stressMult *
+    (0.01 * energyFrac + 0.03 * waterFrac)
+  );
+}
+
 // Per-tick update: stress inertia, visitor and guest flows.
 export function updateTenants(state: GameState): void {
   const report = computeDemand(state);
@@ -160,7 +174,10 @@ export function updateTenants(state: GameState): void {
 
   const waitFrac = Math.min(1, state.avgWaitEwma / 30);
   const stressTarget =
-    100 * difficultyDef(state).stressMult * (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac);
+    100 *
+    difficultyDef(state).stressMult *
+    (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac) +
+    greenStressTerm(state);
   state.people.stress += (stressTarget - state.people.stress) * 0.03;
   state.people.stress = Math.max(0, Math.min(100, state.people.stress));
 

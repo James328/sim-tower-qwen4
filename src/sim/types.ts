@@ -23,7 +23,7 @@ export type DemandKind =
 export interface FacilityDef {
   id: string;
   name: string;
-  category: "room" | "service" | "transport" | "landmark";
+  category: "room" | "service" | "transport" | "landmark" | "green";
   cost: number; // build cost per cell (or base cost for elevator units)
   upkeep: number; // per day per cell (elevator: per car via carUpkeep)
   unlockStars: number;
@@ -45,6 +45,11 @@ export interface FacilityDef {
   spanMax?: number; // elevator units only: max floors in one span
   carCost?: number; // extra cost per additional car
   carUpkeep?: number; // per car per day
+  // M4 green systems: energy/water flow per cell per day (see green.ts).
+  energyGen?: number; // generated units (solar, waste-to-energy)
+  energyUse?: number; // consumed units (grid load)
+  waterGen?: number; // supply units (water recycler, on top of mains)
+  waterUse?: number; // consumed units (irrigation, processing)
 }
 
 // A single elevator call/destination request waiting on a floor.
@@ -119,6 +124,7 @@ export interface DayStats {
   tickets: number;
   upkeep: number;
   elevatorUpkeep: number;
+  green?: number; // M4: grid/water premium paid for the day (additive field)
   movedIn: number;
   movedOut: number;
 }

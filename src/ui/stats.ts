@@ -61,7 +61,7 @@ export function refreshStats(state: GameState): void {
 
 function build(root: HTMLElement, state: GameState): void {
   const s = state.dayStats;
-  const net = s.rent + s.office + s.hotel + s.tickets - s.upkeep;
+  const net = s.rent + s.office + s.hotel + s.tickets - s.upkeep - (s.green ?? 0);
 
   root.appendChild(moneySection(net, s));
   root.appendChild(lifetimeSection(state));
@@ -87,6 +87,7 @@ function moneySection(net: number, s: GameState["dayStats"]): HTMLElement {
     ["Tickets", s.tickets],
     ["Upkeep", -s.upkeep],
     ["of which elevators", -s.elevatorUpkeep],
+    ["Grid & water premium", -(s.green ?? 0)],
     ["Moved in / out", 0],
   ];
   const table = document.createElement("table");
