@@ -56,6 +56,11 @@ export function refreshPaper(state: GameState): void {
   market.textContent = paper.marketLine;
   body.appendChild(market);
 
+  const outlook = document.createElement("p");
+  outlook.className = "dim";
+  outlook.textContent = paper.outlook;
+  body.appendChild(outlook);
+
   if (paper.letters.length > 0) {
     const h2 = document.createElement("h4");
     h2.textContent =

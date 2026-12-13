@@ -2,6 +2,7 @@ import { def } from "./defs";
 import { addEffect, nowDay } from "./effects";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
+import { checkIncidents } from "./incidents";
 import { countCells, maxBuiltFloor } from "./tower";
 import { makeRng, nextChance, nextInt, nextRange } from "./rng";
 import { starReady } from "./progression";
@@ -26,6 +27,7 @@ export function checkDayEvents(state: GameState): void {
   checkBust(state, rng);
   checkViral(state, rng);
   checkCelebrity(state, rng);
+  checkIncidents(state, rng);
 
   state.rngS = rng.s;
 }

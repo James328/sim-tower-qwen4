@@ -11,6 +11,7 @@
       <header id="statusbar">
         <div class="stat"><span class="label">Day</span> <span id="st-day">1</span> <span id="st-clock" class="dim">06:00</span></div>
         <div class="stat"><span class="label">Season</span> <span id="st-season">Spring</span></div>
+        <div class="stat"><span class="label">Weather</span> <span id="st-weather" title="">—</span></div>
         <div class="stat"><span class="label">Cash</span> <span id="st-cash">$0</span></div>
         <div class="stat"><span class="label">Stars</span> <span id="st-stars">★</span></div>
         <div class="stat"><span class="label">Residents</span> <span id="st-res">0</span></div>
@@ -69,6 +70,10 @@
           <section id="complaints">
             <h2>Tenant mood</h2>
             <div id="complaints-body"><p class="dim">All quiet — for now.</p></div>
+          </section>
+          <section id="incidents" class="hidden">
+            <h2>Incidents</h2>
+            <div id="incidents-body"></div>
           </section>
           <section id="goals">
             <h2 id="goals-title">Goals</h2>

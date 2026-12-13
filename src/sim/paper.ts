@@ -1,5 +1,6 @@
 import { computeComplaints } from "./complaints";
 import { leaseSatOf, marketAt } from "./finance";
+import { forecast } from "./weather";
 import { dayOf } from "./tenants";
 import { maxBuiltFloor } from "./tower";
 import { type GameState, type Review } from "./types";
@@ -176,6 +177,7 @@ export interface Paper {
   headline: string;
   lede: string;
   marketLine: string;
+  outlook: string; // the weather forecast for the days ahead
   letters: Review[]; // this week's letters, newest last
   avgStars: number | null;
 }
@@ -236,5 +238,8 @@ export function makePaper(state: GameState): Paper {
       ? "The market holds steady this quarter: rents unchanged, move-ins unhurried."
       : `The ${m.label.toLowerCase()} market pushes rent income ×${m.income} and move-in pull ×${m.pull} for the rest of the quarter.`;
 
-  return { week, headline, lede, marketLine, letters, avgStars };
+  const days = forecast(state, 3);
+  const outlook = `Outlook: tomorrow ${days[0].label.toLowerCase()}, then ${days[1].label.toLowerCase()}, then ${days[2].label.toLowerCase()}.`;
+
+  return { week, headline, lede, marketLine, outlook, letters, avgStars };
 }

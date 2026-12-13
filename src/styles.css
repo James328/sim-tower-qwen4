@@ -269,6 +269,11 @@ button:disabled:hover { border-color: #35455a; }
 .complaint.warn .complaint-icon { color: var(--warn); }
 .complaint-hint { font-size: 11px; margin-top: 2px; }
 
+/* ---- M14: incidents panel ---- */
+#incidents-body { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+#incidents-body .complaint > div { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.fin-btns-fix { padding: 3px 10px; font-size: 11px; }
+
 /* ---- M13: The Paper (letters feed + weekly newspaper) ---- */
 #paper-body { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 #paper-body p { margin: 0; }

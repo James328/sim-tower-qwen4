@@ -10,6 +10,7 @@
 
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import type { AgentLayer } from "../sim/agents";
+import { weatherOf } from "../sim/weather";
 import { MAX_FLOOR, MIN_FLOOR, TOWER_WIDTH, type GameState } from "../sim/types";
 import { STRUCT, shade } from "./palette";
 import { buildTextures, type Textures } from "./textures";
@@ -116,6 +117,11 @@ export class Stage {
   private agentSprites: Sprite[] = [];
   private selUnitG = new Graphics();
 
+  // M14 weather overlay (screen space, above the tower): tint, rain/snow,
+  // storm flashes. Positions are deterministic functions of index + time.
+  private wxG = new Graphics();
+  private wxT = 0;
+
   // Heatmap legend (screen space).
   private legendC = new Container();
 
@@ -164,7 +170,7 @@ export class Stage {
     // details, cars, agents, interaction overlays.
     this.world.addChild(this.floorsC, this.tintG, this.aboveC, this.carsC, this.agentsC, this.overlayC);
     this.overlayC.addChild(this.selUnitG);
-    app.stage.addChild(this.skyC, this.world, this.legendC);
+    app.stage.addChild(this.skyC, this.world, this.wxG, this.legendC);
     this.ready = true;
   }
 
@@ -253,8 +259,43 @@ export class Stage {
 
     this.updateCars(f, tex);
     this.updateAgents(f);
+    this.updateWeather(f);
     this.updateOverlay(f);
     this.updateLegend(f);
+  }
+
+  private updateWeather(f: StageFrame): void {
+    this.wxG.clear();
+    if (f.motion) this.wxT += f.dtSec;
+    const wx = weatherOf(f.state);
+    const { w, h } = f;
+    if (wx.tint !== null && wx.tintAlpha > 0) {
+      this.wxG.rect(0, 0, w, h).fill({ color: wx.tint, alpha: wx.tintAlpha });
+    }
+    if (wx.precip === "rain") {
+      for (let i = 0; i < 90; i++) {
+        const sx = ((i * 97) % 997) / 997;
+        const x = ((sx * (w + 60) + this.wxT * (300 + (i % 3) * 60)) % (w + 60)) - 30;
+        const y =
+          ((((i * 173) % 991) / 991) * (h + 80) + this.wxT * (560 + (i % 4) * 60)) % (h + 80) - 40;
+        this.wxG.moveTo(x, y).lineTo(x - 3, y + 11).stroke({ width: 1, color: 0x9fc4e8, alpha: 0.45 });
+      }
+    } else if (wx.precip === "snow") {
+      for (let i = 0; i < 60; i++) {
+        const sx = ((i * 89) % 991) / 991;
+        const x =
+          ((sx * (w + 40) + Math.sin(this.wxT * 0.8 + i * 1.7) * 16 + this.wxT * 22) % (w + 40)) - 20;
+        const y = ((((i * 211) % 983) / 983) * (h + 60) + this.wxT * 52) % (h + 60) - 30;
+        this.wxG.circle(x, y, 1.6).fill({ color: 0xf2f7fd, alpha: 0.85 });
+      }
+    }
+    // Storm flash: a brief white-out every ~6 seconds of layer time.
+    if (wx.weather === "storm") {
+      const ft = this.wxT % 6.3;
+      if (ft < 0.12) {
+        this.wxG.rect(0, 0, w, h).fill({ color: 0xeef4ff, alpha: 0.16 * (1 - ft / 0.12) });
+      }
+    }
   }
 
   private updateSky(f: StageFrame, nf: number): void {

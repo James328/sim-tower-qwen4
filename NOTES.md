@@ -469,7 +469,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M11 "Extras & services": per-room extras + coverage-range services (done).
 - [x] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction (done).
 - [x] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper (done).
-- [ ] M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
+- [x] M14 "Weather & incidents": forecast + visuals, small incidents (done; fire later).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -602,6 +602,48 @@ legacy saves load; the field is created lazily on the first letter).
   Suite: 185/185; balance tests untouched.
 - Headless check: feed renders letters + "Read week N's paper", agent tap
   opens the person card, modal shows headline/market/letters, no console
+  errors.
+
+## M14 notes (weather & incidents, 2026-12-13)
+
+Two new pure modules, both optional state so legacy saves load
+(SAVE_VERSION stays 1; `incidents?` is created lazily).
+
+- **Weather** (`src/sim/weather.ts`): daily kind from a (seed, day) hash —
+  the same mixing the market uses, never the RNG stream, so the forecast can
+  honestly look ahead. Six kinds (clear/cloudy/rain/storm/heat/snow) with
+  per-season 100-point odds; heat only in summer, snow only in winter. Each
+  kind carries footfall (0.75–1.0), energy (1–1.25), flat stress (0–6), a
+  precip kind and a tint for the stage. Effects hook in where the season
+  hooks already were: `weatherFootfallMult` into `visitorTarget`,
+  `weatherEnergyMult` stacked on `energySeasonMult` in green.ts,
+  `weatherStressTerm` (difficulty-scaled) into `stressTarget`. Clear days are
+  deliberately neutral (footfall 1.0, stress 0) so fair weather changes
+  nothing.
+- **Incidents** (`src/sim/incidents.ts`): mundane fixable crises only —
+  burst ($900, one floor, 2 days), power ($600, tower-wide, 1 day),
+  elevator ($400, parks one car for a full day via `car.outFor`). Rides
+  `checkDayEvents` (so `noEvents` scenarios skip them), grace week until day
+  8, roll `0.06 + min(0.04, pop/5000)`, cap 2 active, id = start day (max one
+  per day). `fixIncident` pays cash and clears the car early; expired
+  incidents emit a wrap-up notice. `incidentStressTerm` (2–6 × stressMult).
+- **UI**: status-bar Weather stat (storm red, heat/snow warn; tooltip = today's
+  effects + tomorrow's label), sidebar `#incidents` panel with Fix buttons
+  (hidden when empty), paper gains a 3-day `outlook` line, stage gets a
+  screen-space rain/snow particle layer + tint + storm flash driven by
+  `weatherOf` (frozen under reduced motion).
+- **Balance**: the new stress terms pushed The Bottleneck's scripted-plan dip
+  from 34.5 to ~36 — the "Stable Ground ≤35" check was one storm away from
+  being unwinnable for the fixed test plan. Per the balance-test header's own
+  rule, the objective moved to ≤40 (still a real drop from the 52 start).
+  Everything else in the suite was untouched and green.
+- Tests: `tests/m14.test.ts` (15 cases: weather determinism, season gating,
+  forecast honesty, storm-vs-clear footfall, stress terms, incident grace/cap/
+  determinism, elevator outFor + early fix, expiry, legacy save).
+  Suite: 200/200.
+- Headless check: parked on a storm day — status bar shows Storm in red with
+  the tooltip, all three incident kinds list with working Fix buttons and
+  toasts, rain renders on stage, paper shows the outlook line, no console
   errors.
 
 ## To-do

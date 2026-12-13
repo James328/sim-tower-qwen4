@@ -5,6 +5,8 @@ import { hasEffect } from "./effects";
 import { capMultAt, extraEffects } from "./extras";
 import { leaseSatOf, rentPullMult } from "./finance";
 import { footfallMult, seasonOf } from "./seasons";
+import { incidentStressTerm } from "./incidents";
+import { weatherFootfallMult, weatherStressTerm } from "./weather";
 import { dayOf, type GameState } from "./types";
 
 export { dayOf }; // M12: dayOf moved to types.ts; re-exported for callers.
@@ -218,7 +220,9 @@ export function updateTenants(state: GameState): void {
       difficultyDef(state).stressMult *
       (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac) -
     extras.stressCut +
-    greenStressTerm(state);
+    greenStressTerm(state) +
+    weatherStressTerm(state) +
+    incidentStressTerm(state);
   state.people.stress += (stressTarget - state.people.stress) * 0.03;
   state.people.stress = Math.max(0, Math.min(100, state.people.stress));
 
@@ -231,6 +235,7 @@ export function updateTenants(state: GameState): void {
     funCap * 0.9,
     ((state.people.residents + state.people.workers) * 0.6 + 40 * state.stars) *
       footfallMult(seasonOf(state)) *
+      weatherFootfallMult(state) *
       (hasEffect(state, "viral") ? 1.4 : 1) *
       extras.appealMult,
   );
