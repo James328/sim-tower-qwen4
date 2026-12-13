@@ -347,6 +347,13 @@ reload the running game page (inject via a same-origin non-game page first).
   README screenshots retaken on the Pixi build (hero at dusk with beacon crown,
   agents scattered mid-floor, mobile at 700×900).
 
+## Art decision — keep current sprites (2026-12-13)
+
+- A "super-detailed" 32×32-per-room sprite mockup (furniture/screens/plants per
+  facility, day+night passes, walk-cycle tenant sprites) was proposed for M9.
+  Decision: **keep the current procedural art**; the mockup is not adopted.
+  Mockup source: `/tmp/opencode/vis/mockup-sprites.mjs` (ephemeral, may be gone).
+
 ## To-do
 
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
