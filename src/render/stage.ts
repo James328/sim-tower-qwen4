@@ -541,7 +541,10 @@ export class Stage {
             : open
               ? tex.carOpen
               : tex.carClosed;
-        const p = car.prevPos + (car.pos - car.prevPos) * view.alpha;
+        // M10: a car out of service sits dark and still.
+        const down = (car.outFor ?? 0) > 0;
+        s.tint = down ? 0x555560 : 0xffffff;
+        const p = down ? car.pos : car.prevPos + (car.pos - car.prevPos) * view.alpha;
         s.position.set(LABEL_W + u.col * CELL_W + (CELL_W - 26) / 2, worldY(p) + (CELL_H - 22) / 2);
         s.visible = true;
       }

@@ -459,13 +459,49 @@ venues/events, 10 money, 11 systems/services, 12 five stars, 13 view styles,
   spriteart rect tables port to iso faces with modest rework. Floor-slice view
   and section cut are the signature 3D ideas worth borrowing first.
 
-### Suggested milestone shape (proposal, not decided)
-- M10 "Elevator depth": dispatch modes + car upgrades + stops + breakdowns.
-- M11 "Extras & services": per-room extras + coverage-range services.
-- M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
-- M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
-- M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
+### Session goal decision (2026-12-13)
+The user adopted this list as the session goal, with one hard stop:
+**do NOT start the 3D isometric renderer** (or any 3D work) until explicitly
+asked. Everything else proceeds in milestone-shaped PRs, in the order below.
+
+### Milestone shape (agreed order)
+- [x] M10 "Elevator depth": dispatch modes + car upgrades + breakdowns (done).
+- [ ] M11 "Extras & services": per-room extras + coverage-range services.
+- [ ] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
+- [ ] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
+- [ ] M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
+
+## M10 notes (elevator depth, 2026-12-13)
+
+What shipped, and the choices behind it:
+
+- **Per-shaft upgrades** (inspector buttons): speed level 1–3 (×1.35 per
+  level, cost `(300+20·span)·carCount`), car class 1–3 (capacity ×1.4/×1.8,
+  cost `carCost·carCount`), controller relay → group ($10k) → smart ($25k),
+  no downgrades. All spend counts towards `invested`.
+- **Dispatch modes** gated by controller tier: standard + morningRush +
+  eveningRush on relay; lunch + zoned on group; destination on smart. Chosen
+  per part of day (`daySlot`: night/morning/afternoon/evening from the
+  in-game clock), stored as `schedule?` on the unit. Runtime falls back to
+  standard if the controller can't run the stored mode, so a downgrade never
+  bricks a save. Rush modes bias far calls; lunch spreads cars; zoned tiles
+  the span into per-car bands (lobby always served); destination = nearest
+  call when idle, no mid-run pickups.
+- **Standby floors**: `standby?` overrides the mode's default parking floor
+  (rush → lobby / mid-span, lunch → spread, standard → nowhere).
+- **Breakdowns**: rare (`BREAK_RATE 0.001`/car/tick), seeded by the game RNG;
+  a broken car sits still for `BREAK_TICKS 6` and dumps its riders as fresh
+  lobby-bound calls on its floor. Self-heals; rush-repair is `carCost/2` per
+  car. Rate tuned down from 0.002/8 because the 60-day balance test crossed
+  the frustrated-tenant threshold (1020 vs <1000) at the original values.
+- **Compat**: every new field is optional and defaulted via `??`/fallback, so
+  M9 saves load unchanged and behave byte-identically; SAVE_VERSION stays 1.
+  New tests: `tests/m10.test.ts` (16 cases incl. legacy-shape round trip and
+  a seeded 2000-tick determinism check). Suite: 144/144.
+- Deliberately skipped for now: schedule presets ("save as preset"), which
+  only pays off with many shafts — follow-up if M12 money work makes
+  per-shaft tuning common.
 
 ## To-do
 

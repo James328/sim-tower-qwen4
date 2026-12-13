@@ -1,7 +1,17 @@
-import { makeRng, nextFloat } from "./rng";
+import { makeRng, nextFloat, nextChance } from "./rng";
 import { STRIKE_SPEED_MULT, hasEffect } from "./effects";
 import { computeAllocation } from "./tenants";
-import { TICKS_PER_DAY, type Car, type ElevatorUnit, type GameState } from "./types";
+import { def } from "./defs";
+import {
+  TICKS_PER_DAY,
+  type Car,
+  type ControllerTier,
+  type DaySlot,
+  type DispatchMode,
+  type ElevatorUnit,
+  type ElevSchedule,
+  type GameState,
+} from "./types";
 
 // Elevator physics + aggregate trip generation.
 //
@@ -10,6 +20,11 @@ import { TICKS_PER_DAY, type Car, type ElevatorUnit, type GameState } from "./ty
 // in the current direction, reverse when exhausted, idle when nothing needs
 // them. Each stop costs one tick of doors. Wait times feed tenant stress and
 // the M2 heatmap layer.
+//
+// M10 layered dispatch modes and per-shaft upgrades (speed / car size /
+// controller) on top, plus seeded breakdowns. Modes only change *where idle
+// cars park* and *which calls they consider*; the scan itself is untouched,
+// so "standard" behaviour is byte-identical to M9 for legacy units.
 
 export const STANDARD_SPEED = 2.5; // floors per tick
 export const STANDARD_CAP = 20;
@@ -21,11 +36,150 @@ export const FRUSTRATION_AGE = 96; // ticks (2 days) before a wait gives up
 const TRIP_RATE = 0.003; // trips per person per tick at full peak
 const VISITOR_TRIP_RATE = 0.008; // visitors move less often than residents/workers
 
+// ---- M10 upgrade constants ----
+export const SPEED_LEVELS = 3; // 0..2, +35% base speed per step
+export const CAR_LEVELS = 3;
+const CAP_MULT = [1, 1.4, 1.8];
+export const CONTROLLER_ORDER: ControllerTier[] = ["relay", "group", "smart"];
+export const CONTROLLER_COST: Record<ControllerTier, number> = { relay: 0, group: 10000, smart: 25000 };
+const MODE_TIER: Record<DispatchMode, ControllerTier> = {
+  standard: "relay",
+  morningRush: "relay",
+  eveningRush: "relay",
+  lunch: "group",
+  zoned: "group",
+  destination: "smart",
+};
+export const BREAK_RATE = 0.001; // chance per car per tick (tuned against the 60-day balance run)
+export const BREAK_TICKS = 6; // ~3 game-hours until a car repairs itself
+
+function carDef(u: ElevatorUnit) {
+  return def(u.kind === "standard" ? "elevator" : "express");
+}
+
 export function speedOf(u: ElevatorUnit): number {
-  return u.kind === "standard" ? STANDARD_SPEED : EXPRESS_SPEED;
+  const base = u.kind === "standard" ? STANDARD_SPEED : EXPRESS_SPEED;
+  return base * (1 + 0.35 * (u.speedLevel ?? 0));
 }
 export function capOf(u: ElevatorUnit): number {
-  return u.kind === "standard" ? STANDARD_CAP : EXPRESS_CAP;
+  const base = u.kind === "standard" ? STANDARD_CAP : EXPRESS_CAP;
+  return Math.round(base * CAP_MULT[u.carLevel ?? 0]);
+}
+
+// Cost of the next speed step: scales with span and car count (a fast car on
+// a tall shaft is the expensive one).
+export function speedUpgradeCost(u: ElevatorUnit): number {
+  const span = u.top - u.bottom + 1;
+  return Math.round((300 + 20 * span) * u.carCount);
+}
+// Retrofitting every existing car to the next size class.
+export function carSizeUpgradeCost(u: ElevatorUnit): number {
+  return carDef(u).carCost! * u.carCount;
+}
+// Rush-repair fee for one broken car (half the price of a new one).
+export function repairCost(u: ElevatorUnit): number {
+  return Math.round(carDef(u).carCost! / 2);
+}
+
+export function modeAllowed(mode: DispatchMode, controller: ControllerTier): boolean {
+  return CONTROLLER_ORDER.indexOf(controller) >= CONTROLLER_ORDER.indexOf(MODE_TIER[mode]);
+}
+
+// The controller tier a mode needs (for UI messages).
+export const MODE_NEED: Record<DispatchMode, ControllerTier> = MODE_TIER;
+
+export const MODE_LABEL: Record<DispatchMode, string> = {
+  standard: "Standard",
+  morningRush: "Morning rush",
+  eveningRush: "Evening rush",
+  lunch: "Lunch spread",
+  zoned: "Zoned",
+  destination: "Destination",
+};
+export function modeLabel(mode: DispatchMode): string {
+  return MODE_LABEL[mode];
+}
+
+export function defaultSchedule(): ElevSchedule {
+  return { night: "standard", morning: "standard", afternoon: "standard", evening: "standard" };
+}
+
+// One tick = 30 game-minutes, so the hour is tick/2.
+export function daySlot(dayTick: number): DaySlot {
+  const h = dayTick / 2;
+  if (h < 6) return "night";
+  if (h < 12) return "morning";
+  if (h < 18) return "afternoon";
+  return "evening";
+}
+
+// The mode this unit runs right now; a mode the controller can't run falls
+// back to standard.
+export function activeMode(u: ElevatorUnit, state: GameState): DispatchMode {
+  const m = u.schedule?.[daySlot(state.tick % TICKS_PER_DAY)] ?? "standard";
+  return modeAllowed(m, u.controller ?? "relay") ? m : "standard";
+}
+
+// The shaft's lobby: ground floor when inside the span, else its bottom.
+export function lobbyFloor(u: ElevatorUnit): number {
+  return u.bottom <= 0 && u.top >= 0 ? 0 : u.bottom;
+}
+
+// Where an idle car of this unit parks under a mode; null = stay put.
+export function parkFloor(u: ElevatorUnit, carIdx: number, mode: DispatchMode): number | null {
+  if (u.standby != null && u.standby >= u.bottom && u.standby <= u.top) return u.standby;
+  const span = u.top - u.bottom;
+  switch (mode) {
+    case "morningRush":
+      return lobbyFloor(u);
+    case "eveningRush":
+      return u.bottom + Math.ceil(span / 2);
+    case "lunch":
+      if (u.carCount <= 1) return lobbyFloor(u);
+      return u.bottom + Math.round((span * carIdx) / (u.carCount - 1));
+    default:
+      return null; // standard / zoned / destination: stay where you are
+  }
+}
+
+// Zoned mode: the floor band car #carIdx is responsible for (plus the lobby,
+// which every band keeps). Bands tile the span evenly.
+export function carZone(u: ElevatorUnit, carIdx: number): { lo: number; hi: number } {
+  const n = Math.max(1, u.carCount);
+  const band = Math.ceil((u.top - u.bottom + 1) / n);
+  const lo = u.bottom + carIdx * band;
+  return { lo, hi: Math.min(u.top, lo + band - 1) };
+}
+
+function inZone(z: { lo: number; hi: number } | null, lobby: number, f: number): boolean {
+  if (!z) return true;
+  return (f >= z.lo && f <= z.hi) || f === lobby;
+}
+
+// ---- M10 breakdowns ----
+// Seeded, rare, self-healing. Riders are dumped at the nearest floor as fresh
+// lobby-bound calls; rush repair is a cash shortcut (tower.ts repairCars).
+export function stepBreakdowns(state: GameState, rate: number = BREAK_RATE): void {
+  const rng = makeRng(state.rngS);
+  for (const u of state.units) {
+    for (const car of u.cars) {
+      if ((car.outFor ?? 0) > 0) {
+        car.outFor = (car.outFor ?? 1) - 1;
+        if (car.outFor === 0) state.notices.push({ kind: "info", text: `Elevator (col ${u.col}): car repaired` });
+      } else if (nextChance(rng, rate)) {
+        car.outFor = BREAK_TICKS;
+        const f = Math.round(car.pos);
+        if (car.load > 0 && f !== 0) pushTrip(state, f, f > 0 ? "down" : "up", 0, car.load);
+        car.load = 0;
+        car.dests = {};
+        car.target = null;
+        car.dir = 0;
+        car.dwell = 0;
+        state.notices.push({ kind: "bad", text: `Breakdown: a car in the col ${u.col} shaft is out of service` });
+      }
+    }
+  }
+  state.rngS = rng.s;
 }
 
 export function pushTrip(state: GameState, floor: number, dir: "up" | "down", dest: number, count: number): void {
@@ -155,9 +309,14 @@ function isCandidate(
   dir: 1 | -1 | 0,
   served: Set<number>,
   cap: number,
+  zone: { lo: number; hi: number } | null,
+  lobby: number,
+  dropOnly: boolean,
 ): boolean {
   if (!served.has(floor)) return false;
-  if ((car.dests[floor] ?? 0) > 0) return true; // drop-off
+  if ((car.dests[floor] ?? 0) > 0) return true; // drop-off anywhere
+  if (dropOnly) return false; // destination dispatch: no pickups on the move
+  if (!inZone(zone, lobby, floor)) return false; // zoned: this car only collects in its band
   if (car.load < cap && hasServedRequest(state, floor, dir, served)) return true;
   return false;
 }
@@ -168,36 +327,54 @@ function chooseTarget(
   car: Car,
   served: Set<number>,
   cap: number,
+  mode: DispatchMode,
+  zone: { lo: number; hi: number } | null,
+  lobby: number,
 ): { target: number; dir: 1 | -1 } | null {
   const pos = car.pos;
+  const dropOnly = mode === "destination" && car.dir !== 0;
   // idle=true: the car is starting fresh, so any request whose destination
   // this unit serves counts, in either queue.
-  const scan = (dir: 1 | -1, idle: boolean): number | null => {
-    let best: number | null = null;
+  const scan = (dir: 1 | -1, idle: boolean): number[] => {
+    const hits: number[] = [];
     const checkDir: 1 | -1 | 0 = idle ? 0 : dir;
     if (dir > 0) {
       for (let f = Math.floor(pos + 1e-9) + 1; f <= u.top; f++) {
-        if (isCandidate(state, f, car, checkDir, served, cap)) best = f; // keep scanning: farthest wins
+        if (isCandidate(state, f, car, checkDir, served, cap, zone, lobby, dropOnly)) hits.push(f);
       }
     } else {
       for (let f = Math.ceil(pos - 1e-9) - 1; f >= u.bottom; f--) {
-        if (isCandidate(state, f, car, checkDir, served, cap)) best = f;
+        if (isCandidate(state, f, car, checkDir, served, cap, zone, lobby, dropOnly)) hits.push(f);
       }
+    }
+    return hits;
+  };
+  // farthest-wins within a direction; destination dispatch takes the nearest call.
+  const pick = (hits: number[], dir: 1 | -1): number | null => {
+    if (hits.length === 0) return null;
+    if (mode === "destination") {
+      let best = hits[0];
+      for (const f of hits) if (Math.abs(f - pos) < Math.abs(best - pos)) best = f;
+      return best;
+    }
+    let best = hits[0];
+    for (const f of hits) {
+      if (dir > 0 ? f > best : f < best) best = f; // farthest along the scan direction
     }
     return best;
   };
 
   if (car.dir !== 0) {
     const d = car.dir as 1 | -1;
-    const t = scan(d, false);
+    const t = pick(scan(d, false), d);
     if (t !== null) return { target: t, dir: d };
     const od = (-d) as 1 | -1;
-    const o = scan(od, false);
+    const o = pick(scan(od, false), od);
     if (o !== null) return { target: o, dir: od };
     return null;
   }
-  const up = scan(1, true);
-  const down = scan(-1, true);
+  const up = pick(scan(1, true), 1);
+  const down = pick(scan(-1, true), -1);
   if (up !== null && down !== null) {
     return Math.abs(up - pos) <= Math.abs(down - pos) ? { target: up, dir: 1 } : { target: down, dir: -1 };
   }
@@ -219,6 +396,8 @@ function handleDoors(
   car: Car,
   floor: number,
   served: Set<number>,
+  zone: { lo: number; hi: number } | null,
+  lobby: number,
 ): number {
   // Unload
   const k = car.dests[floor] ?? 0;
@@ -241,6 +420,8 @@ function handleDoors(
       if (car.load >= cap) break;
       const t = list[i];
       if (t.dest === floor || !served.has(t.dest)) continue; // unreachable by this unit
+      // Zoned: only take trips that stay inside this car's band (lobby excepted).
+      if (zone && !inZone(zone, lobby, t.dest)) continue;
       const take = Math.min(t.count, cap - car.load);
       t.count -= take;
       car.load += take;
@@ -253,9 +434,18 @@ function handleDoors(
   return boarded;
 }
 
-function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number>): number {
+function stepCar(
+  state: GameState,
+  u: ElevatorUnit,
+  car: Car,
+  carIdx: number,
+  served: Set<number>,
+  mode: DispatchMode,
+): number {
   car.prevPos = car.pos;
   let boardings = 0;
+  const zone = mode === "zoned" ? carZone(u, carIdx) : null;
+  const lobby = lobbyFloor(u);
 
   // Doors consuming this tick (set when the car arrived somewhere).
   if (car.dwell > 0) {
@@ -274,12 +464,19 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
     const canBoard = car.load < cap && hasServedRequest(state, atFloor, 0, served);
     if (served.has(atFloor) && (dropOff || canBoard)) {
       car.dwell = DWELL_TICKS;
-      boardings += handleDoors(state, u, car, atFloor, served);
+      boardings += handleDoors(state, u, car, atFloor, served, zone, lobby);
     }
-    const choice = chooseTarget(state, u, car, served, cap);
+    const choice = chooseTarget(state, u, car, served, cap, mode, zone, lobby);
     if (choice !== null) {
       car.target = choice.target;
       car.dir = choice.dir;
+    } else {
+      // M10 mode parking: idle cars head to their mode's parking floor.
+      const park = parkFloor(u, carIdx, mode);
+      if (park !== null && Math.round(car.pos) !== park) {
+        car.target = park;
+        car.dir = park > car.pos ? 1 : -1;
+      }
     }
     return boardings;
   }
@@ -297,14 +494,14 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
     let stopAt: number | null = null;
     if (dir > 0) {
       for (let f = Math.floor(car.pos + 1e-9) + 1; f < next - 1e-9; f++) {
-        if (isCandidate(state, f, car, dir as 1 | -1, served, cap)) {
+        if (isCandidate(state, f, car, dir as 1 | -1, served, cap, zone, lobby, mode === "destination")) {
           stopAt = f;
           break;
         }
       }
     } else {
       for (let f = Math.ceil(car.pos - 1e-9) - 1; f > next + 1e-9; f--) {
-        if (isCandidate(state, f, car, dir as 1 | -1, served, cap)) {
+        if (isCandidate(state, f, car, dir as 1 | -1, served, cap, zone, lobby, mode === "destination")) {
           stopAt = f;
           break;
         }
@@ -314,7 +511,7 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
     if (stopAt !== null) {
       car.pos = stopAt;
       car.dwell = DWELL_TICKS;
-      boardings += handleDoors(state, u, car, stopAt, served);
+      boardings += handleDoors(state, u, car, stopAt, served, zone, lobby);
       remaining = 0;
     } else {
       car.pos = next;
@@ -323,7 +520,7 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
         // Arrived at target: doors.
         const f = Math.round(car.pos);
         car.dwell = DWELL_TICKS;
-        boardings += handleDoors(state, u, car, f, served);
+        boardings += handleDoors(state, u, car, f, served, zone, lobby);
         car.target = null;
         car.dir = 0;
       }
@@ -333,11 +530,15 @@ function stepCar(state: GameState, u: ElevatorUnit, car: Car, served: Set<number
 }
 
 export function stepElevators(state: GameState): void {
+  stepBreakdowns(state);
   for (const u of state.units) {
     const served = new Set(u.stops);
+    const mode = activeMode(u, state);
     let boardings = 0;
-    for (const car of u.cars) {
-      boardings += stepCar(state, u, car, served);
+    for (let i = 0; i < u.cars.length; i++) {
+      const car = u.cars[i];
+      if (!car || (car.outFor ?? 0) > 0) continue; // broken cars sit still
+      boardings += stepCar(state, u, car, i, served, mode);
     }
     u.trafficEwma = u.trafficEwma * 0.9 + boardings * 0.1;
   }

@@ -4,9 +4,25 @@ import { isSandbox } from "./difficulty";
 import { makeRng, nextChance, nextRange } from "./rng";
 import { scenarioById } from "./scenarios";
 import {
+  CAR_LEVELS,
+  CONTROLLER_COST,
+  CONTROLLER_ORDER,
+  MODE_NEED,
+  SPEED_LEVELS,
+  carSizeUpgradeCost,
+  defaultSchedule,
+  modeAllowed,
+  modeLabel,
+  repairCost,
+  speedUpgradeCost,
+} from "./elevators";
+import {
   MAX_FLOOR,
   MIN_FLOOR,
   TOWER_WIDTH,
+  type ControllerTier,
+  type DaySlot,
+  type DispatchMode,
   type ElevatorUnit,
   type FloorState,
   type GameState,
@@ -227,4 +243,85 @@ export function toggleStop(state: GameState, id: number, floor: number): OpResul
     u.stops.sort((a, b) => a - b);
   }
   return { ok: true };
+}
+
+// ---- M10: per-shaft upgrades, schedules and repairs ----
+
+export function upgradeSpeed(state: GameState, id: number): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  const lvl = u.speedLevel ?? 0;
+  if (lvl >= SPEED_LEVELS - 1) return { ok: false, msg: "Already at top speed" };
+  const cost = speedUpgradeCost(u);
+  if (state.cash < cost) return { ok: false, msg: "Not enough cash" };
+  state.cash -= cost;
+  u.invested += cost;
+  u.speedLevel = lvl + 1;
+  return { ok: true, msg: `Speed upgraded to level ${lvl + 1} (−$${cost.toLocaleString()})` };
+}
+
+export function upgradeCarSize(state: GameState, id: number): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  const lvl = u.carLevel ?? 0;
+  if (lvl >= CAR_LEVELS - 1) return { ok: false, msg: "Cars are already the largest size" };
+  const cost = carSizeUpgradeCost(u);
+  if (state.cash < cost) return { ok: false, msg: "Not enough cash" };
+  state.cash -= cost;
+  u.invested += cost;
+  u.carLevel = lvl + 1;
+  return { ok: true, msg: `Cars enlarged to class ${lvl + 2} (−$${cost.toLocaleString()})` };
+}
+
+export function setController(state: GameState, id: number, tier: ControllerTier): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  const cur = u.controller ?? "relay";
+  if (CONTROLLER_ORDER.indexOf(tier) <= CONTROLLER_ORDER.indexOf(cur))
+    return { ok: false, msg: "Already on that controller (or better)" };
+  const cost = CONTROLLER_COST[tier];
+  if (state.cash < cost) return { ok: false, msg: "Not enough cash" };
+  state.cash -= cost;
+  u.invested += cost;
+  u.controller = tier;
+  return { ok: true, msg: `${tier === "group" ? "Group" : "Smart"} controller installed (−$${cost.toLocaleString()})` };
+}
+
+export function setScheduleMode(
+  state: GameState,
+  id: number,
+  slot: DaySlot,
+  mode: DispatchMode,
+): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  const cur = u.controller ?? "relay";
+  if (!modeAllowed(mode, cur)) {
+    const need = MODE_NEED[mode];
+    return { ok: false, msg: `${modeLabel(mode)} needs the ${need} controller` };
+  }
+  if (!u.schedule) u.schedule = defaultSchedule();
+  u.schedule[slot] = mode;
+  return { ok: true };
+}
+
+export function setStandby(state: GameState, id: number, floor: number | null): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  if (floor !== null && (floor < u.bottom || floor > u.top)) return { ok: false, msg: "Outside span" };
+  u.standby = floor;
+  return { ok: true };
+}
+
+// Rush-repair every broken car of a shaft for a flat fee each.
+export function repairCars(state: GameState, id: number): OpResult {
+  const u = state.units.find((x) => x.id === id);
+  if (!u) return { ok: false, msg: "No such elevator" };
+  const broken = u.cars.filter((c) => (c.outFor ?? 0) > 0);
+  if (broken.length === 0) return { ok: false, msg: "No cars are out of service" };
+  const cost = repairCost(u) * broken.length;
+  if (state.cash < cost) return { ok: false, msg: "Not enough cash" };
+  state.cash -= cost;
+  for (const c of broken) c.outFor = 0;
+  return { ok: true, msg: `Repaired ${broken.length} car${broken.length > 1 ? "s" : ""} (−$${cost.toLocaleString()})` };
 }
