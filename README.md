@@ -65,6 +65,16 @@ accrues daily), and keep cash for the quarterly property tax.
 
 ![Finances panel: market, lease satisfaction, rent levels, loan and tax](docs/screenshots/finance.png)
 
+### Life, letters and the weekly paper
+
+The little people in the tower have names, homes, jobs and moods — tap one
+with the select tool to meet them. Every week, letters arrive: tenants write
+about what actually matters (waits, amenities, your rent levels), and
+*The Weekly Skyrise* rounds the week up with a headline, the market and the
+letters. Read it from the sidebar or the Paper button.
+
+![The Weekly Skyrise: headline, market note and tenant letters](docs/screenshots/paper.png)
+
 ### Scenarios and the daily challenge
 
 Four rescue scenarios with fixed seeds and objective checklists, plus a daily

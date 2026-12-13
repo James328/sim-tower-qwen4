@@ -185,6 +185,14 @@ export interface Notice {
   text: string;
 }
 
+// M13: a letter in the review feed (newest kept last in state.reviews).
+export interface Review {
+  day: number;
+  name: string;
+  stars: 1 | 2 | 3 | 4 | 5;
+  text: string;
+}
+
 // Scenario runs (M3): which scenario, and which objectives are done. The
 // scenario definition itself lives in scenarios.ts (pure data, not saved).
 export interface ScenarioState {
@@ -240,6 +248,7 @@ export interface GameState {
   daily: DailyState | null; // active daily challenge run (M3; null = free build)
   rentTier?: { condo?: RentTier; office?: RentTier }; // M12 rent levels
   loan?: number; // M12 outstanding loan balance (0/undefined = none)
+  reviews?: Review[]; // M13 letters feed (optional: legacy saves load)
   notices: Notice[]; // drained by the UI each frame
 }
 

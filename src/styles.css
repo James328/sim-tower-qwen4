@@ -173,7 +173,7 @@ button:disabled:hover { border-color: #35455a; }
 /* ---- M2: modals (stats dashboard, new-game dialog) ---- */
 /* Same specificity trap as #overlay: the id-level display must be paired
    with .hidden or the modal would never hide. */
-#stats-modal.hidden, #new-dialog.hidden, #daily-dialog.hidden, #bp-dialog.hidden { display: none; }
+#stats-modal.hidden, #new-dialog.hidden, #daily-dialog.hidden, #bp-dialog.hidden, #paper-modal.hidden { display: none; }
 .modal {
   position: fixed; inset: 0; background: rgba(8, 12, 18, 0.75);
   display: flex; align-items: center; justify-content: center; z-index: 30;
@@ -268,6 +268,23 @@ button:disabled:hover { border-color: #35455a; }
 .complaint.bad .complaint-icon { color: var(--bad); }
 .complaint.warn .complaint-icon { color: var(--warn); }
 .complaint-hint { font-size: 11px; margin-top: 2px; }
+
+/* ---- M13: The Paper (letters feed + weekly newspaper) ---- */
+#paper-body { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+#paper-body p { margin: 0; }
+.paper-open { width: 100%; padding: 4px 0; font-size: 12px; }
+.paper-letter {
+  padding: 6px 8px; border-radius: 6px; background: var(--panel-2);
+  border-left: 3px solid var(--dim);
+}
+.paper-letter.good { border-left-color: var(--good); }
+.paper-letter.bad { border-left-color: var(--bad); }
+.paper-letter-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+.paper-stars { color: var(--warn); letter-spacing: 1px; }
+#paper-modal-body .paper-headline { margin: 2px 0 8px; font-size: 19px; line-height: 1.25; }
+#paper-modal-body p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
+#paper-modal-body h4 { margin: 14px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+#paper-modal-body .paper-letter { margin-bottom: 6px; }
 
 /* ---- M2: goal ladder panel ---- */
 #goals-body { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }

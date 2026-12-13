@@ -31,6 +31,7 @@
         </div>
         <div class="stat">
           <button id="btn-stats" title="Stats dashboard">Stats</button>
+          <button id="btn-paper" title="The Weekly Skyrise newspaper">Paper</button>
           <button id="btn-blueprint" title="Save this design to your blueprint gallery (and copy its code)">Design</button>
           <button id="btn-save" title="Save game">Save</button>
           <button id="btn-new" title="Start a new tower">New</button>
@@ -60,6 +61,10 @@
           <section id="finance">
             <h2>Finances</h2>
             <div id="finance-body"></div>
+          </section>
+          <section id="paper">
+            <h2>The Paper</h2>
+            <div id="paper-body"></div>
           </section>
           <section id="complaints">
             <h2>Tenant mood</h2>
@@ -95,6 +100,16 @@
             <button id="stats-close" title="Close">✕</button>
           </div>
           <div id="stats-body"></div>
+        </div>
+      </div>
+
+      <div id="paper-modal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2 id="paper-title">The Weekly Skyrise</h2>
+            <button id="paper-close" title="Close">✕</button>
+          </div>
+          <div id="paper-modal-body"></div>
         </div>
       </div>
 
