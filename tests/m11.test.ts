@@ -60,11 +60,11 @@ describe("coverage-range services", () => {
     const low = tower(15);
     low.people.residents = 90;
     build(low, 0, 2, "security");
-    for (let f = 10; f < 15; f++) low.floors[f].cells[5] = null; // people below
+    for (let f = 10; f < 15; f++) demolish(low, f, 5); // people below
     const high = tower(15);
     high.people.residents = 90;
     build(high, 0, 2, "security");
-    for (let f = 0; f < 10; f++) high.floors[f].cells[5] = null; // people above
+    for (let f = 0; f < 10; f++) demolish(high, f, 5); // people above
     const repLow = computeDemand(low);
     const repHigh = computeDemand(high);
     expect(repLow.serviceMet).toBeGreaterThan(0.5);
@@ -136,8 +136,8 @@ describe("per-room extras", () => {
 
   it("capMult raises that cell's demand supply", () => {
     const s = tower(1);
-    s.floors[0].cells[5] = null;
-    build(s, 0, 5, "fastfood");
+    demolish(s, 0, 5); // clear the condo (2x1: cols 5-6)
+    build(s, 0, 5, "fastfood"); // 2x1: cols 5-6, anchor col 5
     const before = computeDemand(s).byKind.food.supply;
     expect(buyExtra(s, 0, 5, "coffee").ok).toBe(true);
     const after = computeDemand(s).byKind.food.supply;

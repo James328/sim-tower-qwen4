@@ -50,8 +50,9 @@ describe("tower construction", () => {
   it("respects underground rules", () => {
     s.stars = 2;
     expect(canBuild(s, -2, 3, "office").ok).toBe(false);
-    expect(build(s, -2, 3, "parking").ok).toBe(true);
-    expect(build(s, -2, 4, "medical").ok).toBe(true);
+    expect(build(s, -2, 3, "parking").ok).toBe(true); // 2x1: cols 3-4
+    expect(build(s, -2, 5, "medical").ok).toBe(true); // 2x1: cols 5-6
+    expect(build(s, -2, 6, "medical").ok).toBe(false); // overlaps the first
   });
 
   it("demolishes with partial refund", () => {

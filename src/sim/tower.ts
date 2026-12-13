@@ -3,6 +3,7 @@ import { buildCost } from "./effects";
 import { isSandbox } from "./difficulty";
 import { makeRng, nextChance, nextRange } from "./rng";
 import { scenarioById } from "./scenarios";
+import { addRoom, footW, footH, removeRoom, roomAt, roomCells, roomList, synthesizeRooms } from "./rooms";
 import {
   CAR_LEVELS,
   CONTROLLER_COST,
@@ -61,13 +62,10 @@ export function maxBuiltFloor(state: GameState): number {
   return max;
 }
 
+// M15: counts rooms of a kind (a 2x1 condo is one room, not two cells).
 export function countCells(state: GameState, id: string): number {
   let n = 0;
-  for (const key of Object.keys(state.floors)) {
-    for (const c of state.floors[Number(key)].cells) {
-      if (c === id) n++;
-    }
-  }
+  for (const r of roomList(state)) if (r.kind === id) n++;
   return n;
 }
 
@@ -78,9 +76,19 @@ export function canBuild(state: GameState, floor: number, col: number, id: strin
   if (d.unlockStars > state.stars && !isSandbox(state))
     return { ok: false, msg: `${d.name} unlocks at ${d.unlockStars}★` };
   if (floor < 0 && !d.belowOk) return { ok: false, msg: `${d.name} cannot be built underground` };
-  const f = state.floors[floor];
-  if (f && f.cells[col] !== null) return { ok: false, msg: "Cell occupied" };
-  if (shaftAt(state, col, floor)) return { ok: false, msg: "Elevator shaft" };
+  // M15: the whole w×h footprint must fit and be empty.
+  const w = footW(id);
+  const h = footH(id);
+  if (col + w > TOWER_WIDTH || floor + h - 1 > MAX_FLOOR)
+    return { ok: false, msg: "Footprint does not fit" };
+  for (let dy = 0; dy < h; dy++) {
+    const f = state.floors[floor + dy];
+    for (let dx = 0; dx < w; dx++) {
+      if (f && f.cells[col + dx] !== null)
+        return { ok: false, msg: w * h > 1 ? "Space occupied" : "Cell occupied" };
+      if (shaftAt(state, col + dx, floor + dy)) return { ok: false, msg: "Elevator shaft" };
+    }
+  }
   if (id === "lobby" && floor !== 0) return { ok: false, msg: "Lobbies go on the ground floor" };
   if (id === "skylobby" && (floor <= 0 || floor % 15 !== 0))
     return { ok: false, msg: "Sky lobbies go on floors 15, 30, 45, …" };
@@ -103,8 +111,14 @@ export function build(state: GameState, floor: number, col: number, id: string):
   const chk = canBuild(state, floor, col, id);
   if (!chk.ok) return chk;
   const d = def(id);
-  if (!state.floors[floor]) state.floors[floor] = { cells: new Array(TOWER_WIDTH).fill(null) };
-  state.floors[floor].cells[col] = id;
+  // M15: fill every covered cell and register the room once.
+  const w = footW(id);
+  const h = footH(id);
+  for (let dy = 0; dy < h; dy++) {
+    if (!state.floors[floor + dy]) state.floors[floor + dy] = { cells: new Array(TOWER_WIDTH).fill(null) };
+    for (let dx = 0; dx < w; dx++) state.floors[floor + dy].cells[col + dx] = id;
+  }
+  addRoom(state, id, floor, col);
   state.cash -= buildCost(state, d);
   if (!state.builtTypes.includes(id)) state.builtTypes.push(id);
   state.builtTypes.sort();
@@ -130,11 +144,28 @@ export function demolish(state: GameState, floor: number, col: number): OpResult
   if (!id) return { ok: false, msg: "Nothing here" };
   if (shaftAt(state, col, floor)) return { ok: false, msg: "Demolish the elevator first" };
   const d = def(id);
-  state.cash += Math.round(d.cost * 0.3);
-  f.cells[col] = null;
-  // M11: extras go with the room (no refund on them).
-  if (f.extras?.[col]) delete f.extras[col];
-  return { ok: true, msg: `Demolished ${d.name} (+$${Math.round(d.cost * 0.3).toLocaleString()})` };
+  // M15: demolish removes the whole room, whatever cell was clicked.
+  let r = roomAt(state, floor, col);
+  if (!r) {
+    synthesizeRooms(state); // stale registry (e.g. scripted state): migrate and retry
+    r = roomAt(state, floor, col);
+  }
+  const refund = Math.round(d.cost * 0.3);
+  state.cash += refund;
+  if (r) {
+    for (const cell of roomCells(r)) {
+      const cf = state.floors[cell.floor];
+      if (cf) {
+        cf.cells[cell.col] = null;
+        if (cf.extras?.[cell.col]) delete cf.extras[cell.col];
+      }
+    }
+    removeRoom(state, r.id);
+  } else {
+    f.cells[col] = null;
+    if (f.extras?.[col]) delete f.extras[col];
+  }
+  return { ok: true, msg: `Demolished ${d.name} (+$${refund.toLocaleString()})` };
 }
 
 export function placeElevator(

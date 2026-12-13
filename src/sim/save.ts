@@ -1,5 +1,6 @@
 import { DEFAULT_DIFFICULTY } from "./difficulty";
 import { initialEventNext } from "./effects";
+import { synthesizeRooms } from "./rooms";
 import { SAVE_VERSION, type GameState } from "./types";
 
 // Versioned localStorage saves. GameState is plain JSON-serializable data, so
@@ -36,6 +37,11 @@ export function loadGame(): GameState | null {
     // M5 additive fields: timed effects and the event cooldown book.
     s.effects = Array.isArray(s.effects) ? s.effects : [];
     s.eventNext = s.eventNext ?? initialEventNext();
+    // M15 additive field: the room registry. Legacy saves lack it; every
+    // occupied cell becomes its own 1x1 room, matching the old behaviour.
+    s.rooms = Array.isArray(s.rooms) ? s.rooms : [];
+    s.nextRoomId = s.nextRoomId ?? 1;
+    synthesizeRooms(s);
     return s;
   } catch {
     return null;
@@ -70,6 +76,12 @@ function normalizeNumbers(rec: Record<number, number>): Record<number, number> {
 
 function normalizeFloors(rec: GameState["floors"]): GameState["floors"] {
   const out: GameState["floors"] = {};
-  for (const key of Object.keys(rec ?? {})) out[Number(key)] = { cells: [...rec[Number(key)].cells] };
+  for (const key of Object.keys(rec ?? {})) {
+    const src = rec[Number(key)];
+    const f: GameState["floors"][number] = { cells: [...src.cells] };
+    // M11 extras survive the round trip (they were being dropped before M15).
+    if (src.extras) f.extras = src.extras;
+    out[Number(key)] = f;
+  }
   return out;
 }

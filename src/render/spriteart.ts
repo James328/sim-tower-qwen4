@@ -187,6 +187,34 @@ export const ART: Record<string, TileArt> = {
     ],
   },
 
+  ballroom: {
+    wall: "#3a2838",
+    floor: "#6a4530",
+    b: [
+      [2, 3, 30, 1, "#e8c156"], // gold cornice strip
+      [16, 4, 2, 4, "#c8a13a"], // chandelier stem
+      [12, 8, 10, 2, "#e8c156"], // chandelier body
+      [3, 4, 2, 22, "#8a6a7a"], [29, 4, 2, 22, "#8a6a7a"], // mirrored columns
+      [5, 23, 24, 3, "#9a6a40"], // parquet dance floor
+    ],
+    d: [
+      [13, 10, 1, 2, "#ffe9a8"], [15, 10, 1, 2, "#ffe9a8"], // chandelier crystals
+      [17, 10, 1, 2, "#ffe9a8"], [19, 10, 1, 2, "#ffe9a8"],
+      [4, 6, 1, 18, "#a88a9a"], [30, 6, 1, 18, "#a88a9a"], // column sheen
+      [6, 24, 3, 1, "#b8865a"], [12, 24, 3, 1, "#b8865a"], // parquet planks
+      [18, 24, 3, 1, "#b8865a"], [24, 24, 3, 1, "#b8865a"],
+      [9, 25, 3, 1, "#7a5230"], [15, 25, 3, 1, "#7a5230"], [21, 25, 3, 1, "#7a5230"],
+    ],
+    lit: [
+      [10, 6, 14, 10, "rgba(255,220,140,0.18)"], // chandelier halo
+      [12, 8, 10, 2, "#ffdf8a"],
+      [13, 10, 1, 2, "#fff3c0"], [15, 10, 1, 2, "#fff3c0"],
+      [17, 10, 1, 2, "#fff3c0"], [19, 10, 1, 2, "#fff3c0"],
+      [2, 3, 30, 1, "#ffe9a8"], // cornice glint
+      [5, 23, 24, 3, "rgba(255,215,130,0.12)"], // floor bounce
+    ],
+  },
+
   lobby: {
     b: [
       [12, 8, 10, 18, "#8a94a2"], // door frame

@@ -26,16 +26,16 @@ import { TICKS_PER_DAY, type GameState, type Incident } from "../src/sim/types";
 // incidents are an optional saved field, so legacy saves load unchanged.
 
 function tower(floors: number): GameState {
-  const s = newGame(11, "sandbox");
+  const s = newGame(11, "normal"); // sandbox would mute incidents along with events
   s.cash = 500_000;
   s.stars = 5;
   build(s, 0, 0, "lobby");
-  build(s, 0, 2, "fastfood");
-  build(s, 0, 3, "shop");
+  build(s, 0, 2, "fastfood"); // 2x1: cols 2-3
+  build(s, 0, 4, "shop"); // 2x1: cols 4-5
   for (let f = 1; f <= floors; f++) {
     s.floors[f] = { cells: new Array(20).fill(null) };
-    build(s, f, 0, "condo");
-    build(s, f, 1, "office");
+    build(s, f, 0, "condo"); // 2x1: cols 0-1
+    build(s, f, 2, "office");
   }
   return s;
 }

@@ -1,5 +1,6 @@
 import { FACILITIES } from "./defs";
 import { fnv4 } from "./daily";
+import { synthesizeRooms } from "./rooms";
 import { placeElevator, setCars } from "./tower";
 import { TOWER_WIDTH, type GameState } from "./types";
 
@@ -169,6 +170,9 @@ export function applyBlueprint(
     }
   }
   state.builtTypes.sort();
+  // M15: blueprints are cell rows, so every written cell becomes its own
+  // 1x1 room; roomScale() keeps wide facilities' capacities proportional.
+  synthesizeRooms(state);
   state.stars = Math.max(state.stars, bp.stars);
   const keep = state.cash;
   state.cash = 10_000_000; // shafts are part of the design, not a purchase

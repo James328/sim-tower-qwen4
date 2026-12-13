@@ -10,6 +10,7 @@
 
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import type { AgentLayer } from "../sim/agents";
+import { roomAt } from "../sim/rooms";
 import { weatherOf } from "../sim/weather";
 import { MAX_FLOOR, MIN_FLOOR, TOWER_WIDTH, type GameState } from "../sim/types";
 import { STRUCT, shade } from "./palette";
@@ -644,9 +645,13 @@ export class Stage {
     }
     if (view.hover) {
       const sx = LABEL_W + view.hover.col * CELL_W;
-      const sy = worldY(view.hover.floor);
+      // M15: the ghost outline spans the facility footprint (anchor at the
+      // hover cell, growing right and up); single cell for other tools.
+      const w = (view.hoverSize?.w ?? 1) * CELL_W;
+      const h = (view.hoverSize?.h ?? 1) * CELL_H;
+      const sy = worldY(view.hover.floor + (view.hoverSize?.h ?? 1) - 1);
       this.ovG
-        .rect(sx + 1, sy + 1, CELL_W - 2, CELL_H - 2)
+        .rect(sx + 1, sy + 1, w - 2, h - 2)
         .stroke({ width: 2, color: view.hoverValid ? hex(STRUCT.hoverOk) : hex(STRUCT.hoverBad) });
     }
     // Selected shaft highlight.
@@ -669,8 +674,14 @@ export class Stage {
     }
     if (view.selectedCell) {
       const { floor, col } = view.selectedCell;
+      // M15: outline the whole room, not just the clicked cell.
+      const room = roomAt(f.state, floor, col);
+      const rw = (room?.w ?? 1) * CELL_W;
+      const rh = (room?.h ?? 1) * CELL_H;
+      const rx = room ? LABEL_W + room.col * CELL_W : LABEL_W + col * CELL_W;
+      const ry = room ? worldY(room.floor + room.h - 1) : worldY(floor);
       this.ovG
-        .rect(LABEL_W + col * CELL_W + 1, worldY(floor) + 1, CELL_W - 2, CELL_H - 2)
+        .rect(rx + 1, ry + 1, rw - 2, rh - 2)
         .stroke({ width: 2, color: hex(STRUCT.preview) });
     }
   }

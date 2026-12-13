@@ -52,9 +52,9 @@ describe("scenario balance", () => {
   it("No Way In: a lobby plus a few services reopens the tower", () => {
     const s = playScenario("no-way-in", [
       (s) => build(s, 0, 0, "lobby").ok,
-      (s) => build(s, 0, 10, "shop").ok,
-      (s) => build(s, 0, 11, "shop").ok,
-      (s) => build(s, 0, 12, "fastfood").ok,
+      (s) => build(s, 0, 10, "shop").ok, // 2x1: cols 10-11
+      (s) => build(s, 0, 12, "shop").ok, // 2x1: cols 12-13
+      (s) => build(s, 0, 14, "fastfood").ok, // 2x1: cols 14-15
       (s) => build(s, -1, 6, "cleaning").ok,
       (s) => build(s, -1, 7, "cleaning").ok,
     ]);
@@ -69,14 +69,14 @@ describe("scenario balance", () => {
   it("The Bottleneck: more cars, shops and a second shaft calm the tower", () => {
     const s = playScenario("bottleneck", [
       (s) => setCars(s, s.units[0].id, 3).ok, // +2 cars on the lone shaft
-      (s) => build(s, 0, 10, "shop").ok,
-      (s) => build(s, 0, 11, "shop").ok,
-      (s) => build(s, 0, 12, "fastfood").ok,
+      (s) => build(s, 0, 10, "shop").ok, // 2x1: cols 10-11
+      (s) => build(s, 0, 12, "shop").ok, // 2x1: cols 12-13
+      (s) => build(s, 0, 14, "fastfood").ok, // 2x1: cols 14-15
       (s) => build(s, -1, 5, "cleaning").ok,
       (s) => build(s, -1, 6, "cleaning").ok,
       (s) => placeElevator(s, 16, 0, 15, "standard").ok,
       (s) => setCars(s, s.units[1].id, 2).ok,
-      (s) => build(s, 0, 13, "fastfood").ok,
+      (s) => build(s, 0, 17, "fastfood").ok, // 2x1: cols 17-18 (col 16 is the new shaft)
       (s) => build(s, -1, 7, "cleaning").ok,
     ]);
     expect(s.scenario!.done, `done: ${s.scenario!.done}`).toEqual([
@@ -99,13 +99,16 @@ describe("scenario balance", () => {
         for (let f = 8; f <= 9; f++)
           for (let c = 4; c <= 9; c++) if (!st.floors[f]?.cells[c]) build(st, f, c, "office");
       }
-      // Amenity scaling with population.
+      // Amenity scaling with population (2x1 footprints: fastfood cols 6-7,
+      // 8-9, 14-15; shops 10-11, 12-13 around the setup shop at col 5).
       const pop = st.people.residents + st.people.workers;
       if (st.cash > 5_000) {
+        const ffCols = [6, 8, 14];
         const ff = countCells(st, "fastfood");
-        if (ff < Math.ceil(pop / 110) + 1 && ff < 4) build(st, 0, 6 + ff, "fastfood");
-        const sh = countCells(st, "shop");
-        if (sh < Math.ceil(pop / 120) + 1 && sh < 4) build(st, 0, 9 + sh, "shop");
+        if (ff < ffCols.length && ff < Math.ceil(pop / 110) + 1) build(st, 0, ffCols[ff], "fastfood");
+        const shCols = [10, 12];
+        const sh = countCells(st, "shop"); // setup shop at col 5 counts as 1
+        if (sh - 1 < shCols.length && sh < Math.ceil(pop / 120) + 1) build(st, 0, shCols[sh - 1], "shop");
         if (countCells(st, "cleaning") < 2) build(st, -1, 7, "cleaning");
       }
     });
@@ -123,24 +126,21 @@ describe("scenario balance", () => {
         build(st, 0, 0, "lobby");
         placeElevator(st, 10, 0, 10, "standard");
         setCars(st, st.units[0].id, 2);
-        build(st, 0, 12, "fastfood");
-        build(st, 0, 13, "fastfood");
-        build(st, 0, 14, "shop");
-        build(st, 0, 15, "shop");
+        build(st, 0, 12, "fastfood"); // 2x1: cols 12-13
+        build(st, 0, 14, "shop"); // 2x1: cols 14-15
+        build(st, 0, 16, "shop"); // 2x1: cols 16-17
         build(st, -1, 12, "cleaning");
         for (let c = 0; c <= 8; c++) build(st, 1, c, "office");
-        for (let c = 0; c <= 8; c++) build(st, 2, c, "condo");
+        for (let c = 0; c <= 8; c += 2) build(st, 2, c, "condo"); // 2x1: cols 0-1 … 8-9
         return;
       }
       const RESERVE = 2_500;
       const pop = st.people.residents + st.people.workers;
       const condos = countCells(st, "condo");
-      // 1. Amenity scaling once the crowd outgrows 2+2+1 (VIP needs demandMet >= 0.45).
+      // 1. Amenity scaling once the crowd outgrows 1+2 (VIP needs demandMet >= 0.45).
       if (st.cash > 6_000 + RESERVE && pop > 200) {
         const ff = countCells(st, "fastfood");
-        if (ff < 4) return void build(st, 0, [12, 13, 16, 17][ff], "fastfood");
-        const shops = countCells(st, "shop");
-        if (shops < 3) return void build(st, 0, [14, 15, 18][shops], "shop");
+        if (ff < 2) return void build(st, 0, 18, "fastfood"); // 2x1: cols 18-19
         if (countCells(st, "cleaning") < 2) return void build(st, -1, 13, "cleaning");
       }
       // 2. More cars for waits (VIP needs avgWait <= 25).

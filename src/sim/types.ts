@@ -58,6 +58,23 @@ export interface FacilityDef {
   energyUse?: number; // consumed units (grid load)
   waterGen?: number; // supply units (water recycler, on top of mains)
   waterUse?: number; // consumed units (irrigation, processing)
+  // M15 footprints: room width in cells and height in floors. Omitted = 1x1.
+  w?: number;
+  h?: number;
+}
+
+// M15: a built room with a real footprint. `col`/`floor` is the anchor
+// (bottom-left) cell; the room covers cols col..col+w-1 on floors
+// floor..floor+h-1. Every covered cell holds the kind id in FloorState.cells
+// so occupancy checks keep working; room-level properties (caps, income) are
+// counted once per room via state.rooms, never per cell.
+export interface RoomRec {
+  id: number;
+  kind: string; // facility id
+  floor: number; // anchor floor (bottom)
+  col: number; // anchor column (left)
+  w: number;
+  h: number;
 }
 
 // A single elevator call/destination request waiting on a floor.
@@ -262,6 +279,8 @@ export interface GameState {
   loan?: number; // M12 outstanding loan balance (0/undefined = none)
   reviews?: Review[]; // M13 letters feed (optional: legacy saves load)
   incidents?: Incident[]; // M14 active incidents (optional: legacy saves load)
+  rooms?: RoomRec[]; // M15 room registry (legacy saves synthesize 1x1 rooms)
+  nextRoomId?: number; // M15 room id counter
   notices: Notice[]; // drained by the UI each frame
 }
 

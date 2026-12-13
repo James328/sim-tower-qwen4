@@ -566,6 +566,10 @@ function frame(now: number): void {
       view: {
         hover,
         hoverValid: hoverValid(hover),
+        hoverSize:
+          tool.kind === "facility"
+            ? { w: def(tool.id).w ?? 1, h: def(tool.id).h ?? 1 }
+            : null,
         drag,
         selectedUnit,
         alpha,

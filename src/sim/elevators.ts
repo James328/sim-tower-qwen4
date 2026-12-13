@@ -305,6 +305,7 @@ export function generateRequests(state: GameState): void {
       pushTrip(state, 0, "up", floors[pickIdx], 1);
       // A fraction leaves again this tick (rest linger).
       if (nextFloat(rng) < 0.5) pushTrip(state, floors[pickIdx], "down", 0, 1);
+      left--;
     }
   }
 
