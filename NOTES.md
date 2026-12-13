@@ -370,6 +370,103 @@ reload the running game page (inject via a same-origin non-game page first).
 - Verified: 128/128 tests, tsc clean, build ok; day/night/CB gallery shots
   (`/tmp/opencode/vis/m9-check.mjs`), all 7 README screenshots retaken.
 
+## Ideas from Building to the Sky (deep dive, 2026-12-13)
+
+Source: buildingtotheskygame.com (features/rooms pages) + full Player's Guide PDF
+(text extracted to /tmp/opencode/pdfx/guide.txt, 165 pages). Inspiration only —
+keep original names, art and mechanics per project rules. Guide structure:
+ch.1-4 intro/UI, 5 building, 6 elevators, 7 people, 8 tenants/rent, 9 hotels/
+venues/events, 10 money, 11 systems/services, 12 five stars, 13 view styles,
+14 3D tower, 15 disasters/holidays, 16 scenarios, 17 graphs/photos, 18 settings,
+19 mods, 20 tenant catalog (276 rooms).
+
+### Already have equivalents in Skyrise
+- Core build loop, star rating w/ VIP gates + inspections, goal ladder,
+  scenarios + dailies, seasons/festivals + timed effects, complaint panel,
+  wait heatmap, stats dashboard, blueprint sharing codes, sandbox/undo/
+  achievements, CB/RM accessibility, day/night + detailed sprites, agents.
+
+### Candidate ideas, grouped (★ = high value-for-effort for a 2D web app)
+**Elevators (ch.6)** — the game's biggest lever, currently our shallowest:
+- ★ Dispatch modes: Standard / Morning rush / Evening rush / Lunch (group) /
+  Zoned / Destination; mode gated by controller tier (relay/group/smart).
+- ★ Car upgrades per shaft: speed steps, car size, controller; "for all" bulk.
+- ★ Floor-skipping stops (express idea), standby floors per car.
+- Schedules: per-part-of-day dispatch + weekday/weekend presets.
+- ★ Breakdowns & repairs (cars out of service; inspection fails if one is down).
+- More types: observation, service/firefighter, sky-lobby shuttle (we have the
+  skylobby room; zoning + shuttles would make tall towers a real puzzle).
+- Wait-per-hour chart in the shaft inspector (today bars vs yesterday line).
+
+**People (ch.7)** — biggest depth unlock, also the riskiest:
+- ★ Individual patience (1–5) → give up on queues; stress from over-waiting.
+- Needs (hunger/fun/restroom…) rising through the day; people choose rooms by
+  quality vs distance vs price, queue at full rooms, give up if wait too long.
+- ★ Person inspector: click an agent → where they live/work, needs bars, day.
+- Staff: guards/janitors/maintenance as visible patrolling agents with
+  coverage ranges (see Services below). 62-persona catalog is a stretch goal.
+
+**Services & systems (ch.11)**:
+- ★ Coverage-range services: security/janitor/maintenance/sprinkler stations
+  cover floors within N → replace flat "serviceMet" with spatial coverage.
+- Telecom as a third system; AC/HVAC as mid-rise→chiller plant tiers.
+- Service-room upgrade levels (relay L1→L3, pumps, compactors…).
+
+**Rooms & upgrades (ch.7 extras, ch.20 catalog)**:
+- ★ Per-room "Extras": one-off purchases in the inspector (elevator mirrors,
+  lobby pianist, plants/daylight, coffee machine, blackout blinds, customer
+  restroom, quiet walls…) each with price + star gate + small stress/appeal effect.
+- ★ Room variety: offices in 4 sizes (cells-spanning), apartment/resort tiers
+  unlocked by star — new sprites via the existing spriteart table pipeline.
+- Rooms-close-up gaps / adjacency appeal (food & shops near offices).
+
+**Economy & tenants (ch.8, 10)**:
+- ★ Three rent levels (discount/standard/premium) per residential/office type.
+- ★ Markets: quarterly demand/rent state cycling through 4 states.
+- Loans against tower value; quarterly property tax; tower value itself.
+- Lease model per tenant: satisfaction factors (commute, quiet, cleanliness,
+  security, rent, view, amenities) → renew/negotiate/leave; tenant requests.
+- Shop economics: staff wages + supplies vs ticket revenue (busy = profit).
+
+**Hotels, venues, events (ch.9)**:
+- Hotel guest cycle + reviews + housekeeping; venue bookings (ballroom events).
+- ★ "Tower Talk"-style review feed from a seeded generator — cheap, flavourful.
+- ★ Weekly newspaper digest from history (Skyview Times): headlines, best/
+  worst business, upcoming — pure derivation, very on-brand.
+
+**Incidents & disasters (ch.15)** — optional toggle like their disasters setting:
+- ★ Small incidents first: power cut, water leak, break-in/theft, security
+  scare — each with "what helps" (ties into coverage services).
+- Fire with spread + crews later; damaged room stays until rebuilt.
+
+**Views & graphics upgrades (ch.13, 17)**:
+- ★ Evaluation overlay: colour every room by tenant satisfaction (we have heat).
+- ★ CAD style as a third view (rendered/blueprint/CAD); we have neither render
+  modes yet — blueprint-on-blue-paper is cheap from our sprite tables.
+- ★ Weather visuals: rain/snow/fog particles + 3-day forecast (sim side:
+  footfall/energy modifiers like seasons).
+- ★ Holiday cosmetics: agent costumes, festival lights, midnight fireworks
+  (deterministic, render-only).
+- Photo mode (PNG export of the Pixi stage) + simple time-lapse.
+- More graphs: hourly + daily series with event markers.
+- Exterior/facade styles, lobby dressing, animated props (fountains, screens).
+- Custom game settings panel: any sim constant as a slider (keeps determinism:
+  seed + config → same run).
+
+**3D isometric (ch.14) — long-term**:
+- Path: keep sim 2D-grid and pure; add an isometric *renderer* (Pixi can do it:
+  diamond-projected tiles, per-floor slice/explode as a view mode). The
+  spriteart rect tables port to iso faces with modest rework. Floor-slice view
+  and section cut are the signature 3D ideas worth borrowing first.
+
+### Suggested milestone shape (proposal, not decided)
+- M10 "Elevator depth": dispatch modes + car upgrades + stops + breakdowns.
+- M11 "Extras & services": per-room extras + coverage-range services.
+- M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
+- M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
+- M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
+- Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
+
 ## To-do
 
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
