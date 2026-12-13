@@ -648,6 +648,9 @@ Two new pure modules, both optional state so legacy saves load
 
 ## To-do
 
+- [ ] Next milestone candidates (after M14): CAD view, photo mode, room
+      catalog expansion — iso renderer prototype stays deferred until
+      explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
