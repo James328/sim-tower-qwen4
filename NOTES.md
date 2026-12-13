@@ -356,6 +356,20 @@ reload the running game page (inject via a same-origin non-game page first).
 - Mockup source: `/tmp/opencode/vis/mockup-sprites.mjs` (pixel tables per
   facility: base `b`, day `d`, night `n` rect lists; 3× zoom render).
 
+## M9 — super-detailed sprites (2026-12-13)
+
+- Room art moved from procedural `TILE_DRAW` fns to hand-placed rect tables in
+  `src/render/spriteart.ts`: per facility a base pass `b`, day-detail pass `d`
+  and night `lit` pass (warm glow rects: monitors, lamps, screens, grow lights).
+  Dark-room facilities (cinema, parking, solar, wasteproc, escalator, beacon)
+  override wall/floor colours via `TileArt.wall`/`.floor`.
+- `textures.ts` draws chrome + tables onto 34×30 canvases; new `Textures.lit`
+  map gives every facility its own night overlay (`stage.ts` picks
+  `tex.lit[id]` per cell). Cars got lit cabins with two passengers when doors
+  open; agents are 8×14 with hair/face/shirt/pants/shoes per purpose.
+- Verified: 128/128 tests, tsc clean, build ok; day/night/CB gallery shots
+  (`/tmp/opencode/vis/m9-check.mjs`), all 7 README screenshots retaken.
+
 ## To-do
 
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
