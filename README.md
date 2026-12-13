@@ -94,6 +94,20 @@ something to react to.
 
 ![Winter in the tower](docs/screenshots/seasons.png)
 
+### Weather and incidents
+
+Every day rolls its weather from the seed — clear, cloudy, rain, storm,
+heatwave or snow — and because it's a hash and not the RNG stream, the
+forecast is honest: the status bar shows today with tomorrow in its tooltip,
+and the weekly paper prints a three-day outlook. Weather bends footfall
+(storms keep the tower empty), pushes the energy load (heatwaves and cold
+snaps run the HVAC) and presses on tenant mood; rain, snow and storm flashes
+play over the stage. Small crises ride the same daily roll — pipe bursts,
+power flickers, elevator trouble — listed in the sidebar with a "fix now"
+price if you'd rather pay than wait it out.
+
+![Storm over the tower](docs/screenshots/weather.png)
+
 ### A tower with a day cycle
 
 The whole tower is drawn in code: every tile, car, tenant sprite, skyline

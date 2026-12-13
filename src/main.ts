@@ -19,6 +19,7 @@ import {
 } from "./sim/tower";
 import { buyExtra } from "./sim/extras";
 import { borrow, repayLoan, setRentTier } from "./sim/finance";
+import { fixIncident } from "./sim/incidents";
 import { def } from "./sim/defs";
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
@@ -228,6 +229,10 @@ const hud = new Hud({
   },
   onRepayLoan: () => {
     const r = repayLoan(state);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  onFixIncident: (id) => {
+    const r = fixIncident(state, id);
     hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
   },
   onReduceMotion: (on) => {

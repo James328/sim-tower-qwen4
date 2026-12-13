@@ -187,10 +187,10 @@ export const SCENARIOS: ScenarioDef[] = [
       {
         id: "stable",
         title: "Stable Ground",
-        desc: "Get tenant stress down to 35% or lower.",
+        desc: "Get tenant stress down to 40% or lower.",
         hint: "Stress tracks waits, unmet needs and service coverage — fix all three.",
-        check: (s) => s.people.stress <= 35,
-        progress: (s) => [Math.round(s.people.stress), 35],
+        check: (s) => s.people.stress <= 40,
+        progress: (s) => [Math.round(s.people.stress), 40],
         invert: true,
       },
     ],

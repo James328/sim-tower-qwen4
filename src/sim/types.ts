@@ -193,6 +193,18 @@ export interface Review {
   text: string;
 }
 
+// M14: small fixable crises (pipe bursts, power flickers, elevator trouble).
+export type IncidentKind = "burst" | "power" | "elevator";
+export interface Incident {
+  id: number; // the day it started (at most one incident starts per day)
+  kind: IncidentKind;
+  floor: number | null; // pipe bursts name a floor
+  unitId: number | null; // elevator trouble names a shaft
+  carIndex: number; // and the car within it (-1 when not applicable)
+  startDay: number;
+  endDay: number; // auto-resolves after this day's rollover
+}
+
 // Scenario runs (M3): which scenario, and which objectives are done. The
 // scenario definition itself lives in scenarios.ts (pure data, not saved).
 export interface ScenarioState {
@@ -249,6 +261,7 @@ export interface GameState {
   rentTier?: { condo?: RentTier; office?: RentTier }; // M12 rent levels
   loan?: number; // M12 outstanding loan balance (0/undefined = none)
   reviews?: Review[]; // M13 letters feed (optional: legacy saves load)
+  incidents?: Incident[]; // M14 active incidents (optional: legacy saves load)
   notices: Notice[]; // drained by the UI each frame
 }
 

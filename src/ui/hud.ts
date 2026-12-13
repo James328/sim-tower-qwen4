@@ -53,6 +53,8 @@ import { facilityColor } from "../render/palette";
 import { refreshStats, toggleStats } from "./stats";
 import { refreshPaper, renderPaperFeed, togglePaper } from "./paper";
 import { agentHomes, agentMood, agentProfile } from "../sim/paper";
+import { INCIDENT_COST, INCIDENT_LABEL } from "../sim/incidents";
+import { weatherOf, forecast } from "../sim/weather";
 import type { Agent } from "../sim/agents";
 
 // DOM heads-up display: status bar, tool/palette buttons, elevator inspector,
@@ -96,6 +98,7 @@ export interface HudCallbacks {
   onSetRentTier(kind: RentKind, tier: RentTier): void;
   onBorrow(): void;
   onRepayLoan(): void;
+  onFixIncident(id: number): void; // M14
   onReduceMotion(on: boolean): void; // M7 accessibility
 }
 
@@ -480,6 +483,7 @@ export class Hud {
     this.updatePaletteLocks(state);
     this.updateBanners(state);
     this.updateComplaints(state);
+    this.updateIncidents(state);
     this.updateSystems(state);
     this.updateFinance(state);
     renderPaperFeed(state);
@@ -523,6 +527,50 @@ export class Hud {
       hint.textContent = c.hint;
       txt.append(main, hint);
       el.append(icon, txt);
+      body.appendChild(el);
+    }
+  }
+
+  // ---- M14 incidents panel: active crises with an early-fix button ----
+
+  private incidentsSig = "";
+
+  private updateIncidents(s: GameState): void {
+    const sec = $("incidents");
+    const list = s.incidents ?? [];
+    if (list.length === 0) {
+      sec.classList.add("hidden");
+      this.incidentsSig = "";
+      return;
+    }
+    sec.classList.remove("hidden");
+    const day = dayOf(s);
+    const sig = list
+      .map((i) => `${i.id}:${i.kind}:${i.floor ?? i.unitId ?? -1}:${day <= i.endDay}`)
+      .join("|");
+    if (sig === this.incidentsSig) return;
+    this.incidentsSig = sig;
+    const body = $("incidents-body");
+    body.innerHTML = "";
+    for (const inc of list) {
+      const el = document.createElement("div");
+      el.className = "complaint bad";
+      const txt = document.createElement("div");
+      const where =
+        inc.kind === "burst" ? ` on floor ${inc.floor}` :
+        inc.kind === "elevator" ? ` (col ${s.units.find((u) => u.id === inc.unitId)?.col ?? "?"})` :
+        " across the tower";
+      const left = Math.max(0, inc.endDay - day + 1);
+      const main = document.createElement("div");
+      main.textContent = `${INCIDENT_LABEL[inc.kind]}${where} — ${left} day${left === 1 ? "" : "s"} left.`;
+      txt.appendChild(main);
+      const btn = document.createElement("button");
+      btn.className = "fin-btns-fix";
+      btn.textContent = `Fix now ($${INCIDENT_COST[inc.kind].toLocaleString()})`;
+      btn.disabled = s.cash < INCIDENT_COST[inc.kind];
+      btn.addEventListener("click", () => this.cb.onFixIncident(inc.id));
+      txt.appendChild(btn);
+      el.appendChild(txt);
       body.appendChild(el);
     }
   }
@@ -854,6 +902,14 @@ export class Hud {
     $("st-day").textContent = s.daily ? `${Math.min(day, s.daily.days)}/${s.daily.days}` : String(day);
     const info = seasonOf(s);
     $("st-season").textContent = info.festival ? `${info.name} · festival` : info.name;
+    // M14: today's weather, with the honest forecast in the tooltip.
+    const wx = weatherOf(s);
+    const wxEl = $("st-weather");
+    const tomorrow = forecast(s, 1)[0];
+    wxEl.textContent = wx.label;
+    wxEl.title = `Today: footfall ×${wx.footfall}, energy ×${wx.energy} · Tomorrow: ${tomorrow.label}`;
+    wxEl.style.color =
+      wx.weather === "storm" ? "var(--bad)" : wx.weather === "heat" || wx.weather === "snow" ? "var(--warn)" : "";
     const mins = (s.tick % TICKS_PER_DAY) * 30;
     const hh = String(Math.floor((6 + mins / 60) % 24)).padStart(2, "0");
     const mm = String(mins % 60).padStart(2, "0");
