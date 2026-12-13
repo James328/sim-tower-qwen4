@@ -23,7 +23,7 @@ import { def } from "./sim/defs";
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
 import { saveToGallery } from "./sim/gallery";
-import { createAgentLayer, updateAgents, type AgentLayer } from "./sim/agents";
+import { createAgentLayer, updateAgents, type Agent, type AgentLayer } from "./sim/agents";
 import { UndoStack, restoreBuildSnapshot } from "./sim/undo";
 import { MAX_FLOOR, MIN_FLOOR, TICKS_PER_DAY, type GameState } from "./sim/types";
 import {
@@ -39,6 +39,7 @@ import {
 import { Stage } from "./render/stage";
 import { Hud, type NewGameAction, type Tool } from "./ui/hud";
 import { closeStats, statsIsOpen } from "./ui/stats";
+import { closePaper, paperIsOpen } from "./ui/paper";
 
 // Entry point: owns the rAF loop, input handling and camera. The simulation
 // itself only ever sees advance(state) — deterministic and side-effect free.
@@ -70,6 +71,7 @@ let speed = 1;
 let tool: Tool = { kind: "facility", id: "office" };
 let selectedUnit: number | null = null;
 let selectedCell: { floor: number; col: number } | null = null; // M11 room select
+let selectedPerson: Agent | null = null; // M13 tapped agent
 let hover: HoverInfo | null = null;
 let drag: DragPreview | null = null;
 const camera: Camera = { scrollY: -300, zoom: 1 };
@@ -106,6 +108,7 @@ function startRun(action: NewGameAction): void {
   }
   selectedUnit = null;
   selectedCell = null;
+  selectedPerson = null;
   camera.scrollY = -300;
   lastAutoSaveDay = 0;
   dailyUrlSet = false;
@@ -130,6 +133,7 @@ function undoBuild(): void {
   restoreBuildSnapshot(state, snap);
   selectedUnit = null;
   selectedCell = null;
+  selectedPerson = null;
   drag = null;
   hud.toast("Undid last construction action.", "info");
 }
@@ -140,6 +144,7 @@ const hud = new Hud({
     if (t.kind !== "select") {
       selectedUnit = null;
       selectedCell = null;
+      selectedPerson = null;
     }
   },
   onSpeed: (s) => {
@@ -272,6 +277,12 @@ document.getElementById("stats-modal")!.addEventListener("click", (e) => {
   if (e.target === document.getElementById("stats-modal")) closeStats();
 });
 
+// M13: the weekly paper modal closes the same way.
+document.getElementById("paper-close")!.addEventListener("click", closePaper);
+document.getElementById("paper-modal")!.addEventListener("click", (e) => {
+  if (e.target === document.getElementById("paper-modal")) closePaper();
+});
+
 function resize(): void {
   stage.resize(wrap.clientWidth, wrap.clientHeight, window.devicePixelRatio || 1);
   clampCamera(camera, wrap.clientHeight);
@@ -380,18 +391,42 @@ wrap.addEventListener("pointermove", (e) => {
   if (drag && hover) drag.top = Math.max(-9, Math.min(100, hover.floor));
 });
 
+// M13: the agent occupying the tapped cell, if any (riding agents are not
+// standable, so they are skipped). Ties break on proximity to the cell centre.
+function agentAt(layer: AgentLayer, col: number, floor: number): Agent | null {
+  let best: Agent | null = null;
+  let bestDist = 0.8; // reach into the neighbouring cell, but no further
+  for (const a of layer.agents) {
+    if (a.mode === "ride") continue;
+    if (Math.floor(a.floor) !== floor) continue;
+    const dx = Math.abs(a.x - (col + 0.5));
+    if (dx <= bestDist) {
+      bestDist = dx;
+      best = a;
+    }
+  }
+  return best;
+}
+
 function endPointer(e: PointerEvent): void {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinchDist = 0;
-  // A tap with the select tool (little or no movement) inspects a shaft, or
-  // (M11) the room cell under the cursor when there's no shaft.
+  // A tap with the select tool (little or no movement) inspects a person
+  // (M13), a shaft, or (M11) the room cell under the cursor.
   if (pendingSelect && panMoved < 6 && pointers.size === 0) {
-    const u = shaftAt(state, pendingSelect.col, pendingSelect.floor);
-    if (u) {
+    const person = agentAt(agentLayer, pendingSelect.col, pendingSelect.floor);
+    const u = person ? null : shaftAt(state, pendingSelect.col, pendingSelect.floor);
+    if (person) {
+      selectedPerson = person;
+      selectedUnit = null;
+      selectedCell = null;
+    } else if (u) {
       selectedUnit = u.id;
+      selectedPerson = null;
       selectedCell = null;
     } else {
       selectedUnit = null;
+      selectedPerson = null;
       const cellId = cellAt(state, pendingSelect.floor, pendingSelect.col);
       selectedCell = cellId ? { floor: pendingSelect.floor, col: pendingSelect.col } : null;
     }
@@ -445,12 +480,14 @@ window.addEventListener("keydown", (e) => {
     undoBuild();
   } else if (e.key === "Escape") {
     if (statsIsOpen()) closeStats();
+    else if (paperIsOpen()) closePaper();
     else {
       document.getElementById("new-dialog")!.classList.add("hidden");
       document.getElementById("daily-dialog")!.classList.add("hidden");
     }
     selectedUnit = null;
     selectedCell = null;
+    selectedPerson = null;
     drag = null;
   }
 });
@@ -501,6 +538,10 @@ function frame(now: number): void {
   if (speed > 0 && !state.flags.over && !reducedMotion) {
     updateAgents(agentLayer, state, (dt / 1000) * speed);
   }
+  // The inspected person may have left the pool; drop the selection with them.
+  if (selectedPerson && !agentLayer.agents.includes(selectedPerson)) {
+    selectedPerson = null;
+  }
   // M11: shade the coverage band of a selected service room.
   let coverage: { lo: number; hi: number } | null = null;
   if (selectedCell) {
@@ -536,7 +577,7 @@ function frame(now: number): void {
     });
   }
 
-  hud.update(state, selectedUnit, selectedCell);
+  hud.update(state, selectedUnit, selectedCell, selectedPerson);
   hud.expireToasts();
   requestAnimationFrame(frame);
 }

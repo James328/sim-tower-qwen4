@@ -51,6 +51,9 @@ import {
 } from "../sim/types";
 import { facilityColor } from "../render/palette";
 import { refreshStats, toggleStats } from "./stats";
+import { refreshPaper, renderPaperFeed, togglePaper } from "./paper";
+import { agentHomes, agentMood, agentProfile } from "../sim/paper";
+import type { Agent } from "../sim/agents";
 
 // DOM heads-up display: status bar, tool/palette buttons, elevator inspector,
 // event banners, toasts and the win/lose overlay. All simulation actions go
@@ -250,6 +253,9 @@ export class Hud {
     $("btn-new").addEventListener("click", () => this.showNewDialog());
     $("btn-stats").addEventListener("click", () => {
       if (this.lastState) toggleStats(this.lastState);
+    });
+    $("btn-paper").addEventListener("click", () => {
+      if (this.lastState) togglePaper(this.lastState);
     });
   }
 
@@ -463,7 +469,12 @@ export class Hud {
 
   // ---- per-frame update ----
 
-  update(state: GameState, selectedUnit: number | null, selectedCell: { floor: number; col: number } | null = null): void {
+  update(
+    state: GameState,
+    selectedUnit: number | null,
+    selectedCell: { floor: number; col: number } | null = null,
+    selectedPerson: Agent | null = null,
+  ): void {
     this.lastState = state;
     this.updateStatus(state);
     this.updatePaletteLocks(state);
@@ -471,11 +482,13 @@ export class Hud {
     this.updateComplaints(state);
     this.updateSystems(state);
     this.updateFinance(state);
+    renderPaperFeed(state);
     this.updateGoals(state);
-    this.updateInspector(state, selectedUnit, selectedCell);
+    this.updateInspector(state, selectedUnit, selectedCell, selectedPerson);
     this.drainNotices(state);
     this.updateOverlay(state);
     refreshStats(state);
+    refreshPaper(state);
   }
 
   // ---- tenant mood panel (M2) ----
@@ -914,18 +927,34 @@ export class Hud {
   }
 
   private inspectorSig = "";
+  private lastCard = "none";
   private trafficEl: HTMLSpanElement | null = null;
 
   private updateInspector(
     s: GameState,
     selectedUnit: number | null,
     selectedCell: { floor: number; col: number } | null,
+    selectedPerson: Agent | null = null,
   ): void {
     const sec = $("inspector");
     const body = $("inspector-body");
     const h2 = sec.querySelector("h2")!;
     const u = selectedUnit !== null ? s.units.find((x) => x.id === selectedUnit) : undefined;
+    // Switching card type must invalidate every cached signature, or a
+    // re-selection could early-return over another card's DOM.
+    const card = u ? "unit" : selectedPerson ? "person" : selectedCell ? "room" : "none";
+    if (card !== this.lastCard) {
+      this.lastCard = card;
+      this.inspectorSig = "";
+      this.roomSig = "";
+      this.personSig = "";
+    }
     if (!u) {
+      // M13: a tapped person sits above rooms and shafts.
+      if (selectedPerson) {
+        this.updatePersonInspector(s, body, h2, selectedPerson);
+        return;
+      }
       // M11: with no shaft selected, a room cell gets its own card.
       const cellId = selectedCell ? cellAt(s, selectedCell.floor, selectedCell.col) : null;
       if (selectedCell && cellId) {
@@ -935,6 +964,7 @@ export class Hud {
       sec.classList.add("hidden");
       this.inspectorSig = "";
       this.roomSig = "";
+      this.personSig = "";
       this.trafficEl = null;
       return;
     }
@@ -1131,6 +1161,70 @@ export class Hud {
     // The inspector sits below the (scrollable) palette: bring it into view
     // when it opens — after the body is built, so the scroll target has its
     // final height.
+    if (wasHidden) sec.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  // M13 person card: who the tapped agent is, how they feel, what bugs them.
+  private personSig = "";
+
+  private updatePersonInspector(
+    s: GameState,
+    body: HTMLElement,
+    h2: HTMLElement,
+    person: Agent,
+  ): void {
+    const sec = $("inspector");
+    const wasHidden = sec.classList.contains("hidden");
+    sec.classList.remove("hidden");
+    h2.textContent = "Person";
+    const profile = agentProfile(s.seed, person.id);
+    const mood = agentMood(s, person.id);
+    const moodR = Math.round(mood);
+    const { home, work } = agentHomes(s, person.id, person.purpose);
+    const role = ["Resident", "Worker", "Visitor"][person.purpose];
+    const doing =
+      person.mode === "walk"
+        ? `Walking to floor ${person.target}`
+        : person.mode === "wait"
+          ? "Waiting for a car"
+          : person.mode === "ride"
+            ? `Riding shaft col ${s.units.find((u) => u.id === person.unitId)?.col ?? "?"}`
+            : "Taking in the view";
+    const sig =
+      `${person.id}|${moodR}|${person.floor}|${person.mode}|${person.target}|${home}|${work}`;
+    if (sig === this.personSig) return; // mood moves slowly; rebuild on change
+    this.personSig = sig;
+    body.innerHTML = "";
+
+    const head = document.createElement("div");
+    head.innerHTML = `<b>${profile.name}</b> · ${role}`;
+    body.appendChild(head);
+
+    const moodRow = document.createElement("div");
+    moodRow.className = "fin-row";
+    const moodHead = document.createElement("div");
+    moodHead.className = "fin-head";
+    moodHead.innerHTML = `<b>Mood</b><span class="dim">${moodR}%</span>`;
+    const moodBar = document.createElement("div");
+    moodBar.className = "bar fin-bar";
+    const moodFill = document.createElement("span");
+    moodFill.style.width = `${moodR}%`;
+    moodFill.style.background =
+      moodR >= 60 ? "var(--good)" : moodR >= 40 ? "var(--warn)" : "var(--bad)";
+    moodBar.appendChild(moodFill);
+    moodRow.append(moodHead, moodBar);
+    body.appendChild(moodRow);
+
+    const facts = document.createElement("div");
+    facts.className = "fin-note";
+    const where = [
+      home !== null ? `home on floor ${home}` : null,
+      work !== null ? `works on floor ${work}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    facts.textContent = `${doing}${where ? ` · ${where}` : ""}. ${profile.note}`;
+    body.appendChild(facts);
     if (wasHidden) sec.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 

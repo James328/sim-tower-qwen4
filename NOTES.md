@@ -468,7 +468,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M10 "Elevator depth": dispatch modes + car upgrades + breakdowns (done).
 - [x] M11 "Extras & services": per-room extras + coverage-range services (done).
 - [x] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction (done).
-- [ ] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
+- [x] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper (done).
 - [ ] M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
 
@@ -567,6 +567,42 @@ stays 1, legacy saves load unchanged.
   tier income/pull, lease reactions & leak, value/headroom/interest/repay,
   tax day + notices, legacy save, seeded determinism). Suite: 172/172;
   balance tests untouched and green.
+
+## M13 notes (life & news, 2026-12-13)
+
+New module `src/sim/paper.ts` (pure) + `src/ui/paper.ts` (feed/modal).
+Everything is hash-derived from (seed, id/day) or read from existing state —
+no RNG stream, no new simulation, SAVE_VERSION stays 1 (`reviews?` optional,
+legacy saves load; the field is created lazily on the first letter).
+
+- **Names & personas**: `personName(seed, id)` from a 40×28 name pool via
+  the same final-mix hash the market uses. `agentProfile` adds a quirk note;
+  `agentMood` = lease satisfaction ±12 jitter per person; `agentHomes`
+  points residents/workers at real condo/office floors (visitors get none —
+  a test caught visitors initially getting workplaces).
+- **Letters feed**: `maybeAddReview` runs from `applyDay` on day 8, 15, …
+  (one letter, two over 400 pop). Stars band off lease satisfaction with
+  hash jitter; 1–2★ letters lead with the top current complaint from
+  `computeComplaints` (so they cite real problems), premium-rent towers get
+  the extra chafe line. Stored in `state.reviews`, capped at 24, newest last.
+- **Weekly paper**: `makePaper` is derived on demand, never stored: week
+  number, headline (residents record → moving-in week → stress warning →
+  revenue peak → market fallback, first match wins), lede with pop + lease
+  sat, market line, and this week's letters with an average. Modal opens
+  from the status-bar Paper button or the sidebar feed button; Esc/backdrop
+  closes like the stats modal.
+- **Person inspector**: select-tap now checks agents first (same cell, not
+  riding, ≤0.8 col reach), then shaft, then room. Card: name, role, mood
+  bar, home/work floors, current activity, quirk. Selection drops when the
+  agent leaves the pool. Fixed a stale-signature bug while here: switching
+  inspector card types now invalidates all cached sigs (`lastCard`).
+- Tests: `tests/m13.test.ts` (13 cases: name/profile determinism, mood vs
+  lease sat, homes, letter timing & volume, good/bad letter content, cap,
+  seeded-run equality, paper weeks/headlines/empty tower, legacy save).
+  Suite: 185/185; balance tests untouched.
+- Headless check: feed renders letters + "Read week N's paper", agent tap
+  opens the person card, modal shows headline/market/letters, no console
+  errors.
 
 ## To-do
 

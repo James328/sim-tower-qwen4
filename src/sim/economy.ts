@@ -10,6 +10,7 @@ import {
   rentIncomeMult,
 } from "./finance";
 import { DEMAND_PER_PERSON } from "./tenants";
+import { maybeAddReview } from "./paper";
 import { dayOf, type GameState } from "./types";
 // Daily money: rent, office income, hotel, tickets, upkeep. Called at each
 // day rollover; reflects the state as it stood during the day just ended.
@@ -121,6 +122,9 @@ export function applyDay(state: GameState): void {
           : `Q${m.quarter + 1} market: ${m.label} — rent income ×${m.income}, move-ins ×${m.pull}.`,
     });
   }
+
+  // M13: a letter arrives at the start of each week (day 8, 15, ...).
+  if (day > 1 && day % 7 === 1) maybeAddReview(state);
 
   // Bankruptcy watch: 30 consecutive days in the red ends the run.
   if (state.cash < 0) {
