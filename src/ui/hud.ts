@@ -12,6 +12,8 @@ import { parseBlueprint } from "../sim/blueprint";
 import { loadGallery, removeFromGallery } from "../sim/gallery";
 import { ACHIEVEMENTS } from "../sim/achievements";
 import { isSandbox } from "../sim/difficulty";
+import { cellAt } from "../sim/tower";
+import { extrasAt, extrasFor } from "../sim/extras";
 import {
   CAR_LEVELS,
   CONTROLLER_COST,
@@ -71,6 +73,7 @@ export interface HudCallbacks {
   onSetSchedule(id: number, slot: DaySlot, mode: DispatchMode): void;
   onSetStandby(id: number, floor: number | null): void;
   onRepairCars(id: number): void;
+  onBuyExtra(floor: number, col: number, extraId: string): void; // M11
   onReduceMotion(on: boolean): void; // M7 accessibility
 }
 
@@ -441,7 +444,7 @@ export class Hud {
 
   // ---- per-frame update ----
 
-  update(state: GameState, selectedUnit: number | null): void {
+  update(state: GameState, selectedUnit: number | null, selectedCell: { floor: number; col: number } | null = null): void {
     this.lastState = state;
     this.updateStatus(state);
     this.updatePaletteLocks(state);
@@ -449,7 +452,7 @@ export class Hud {
     this.updateComplaints(state);
     this.updateSystems(state);
     this.updateGoals(state);
-    this.updateInspector(state, selectedUnit);
+    this.updateInspector(state, selectedUnit, selectedCell);
     this.drainNotices(state);
     this.updateOverlay(state);
     refreshStats(state);
@@ -780,16 +783,29 @@ export class Hud {
   private inspectorSig = "";
   private trafficEl: HTMLSpanElement | null = null;
 
-  private updateInspector(s: GameState, selectedUnit: number | null): void {
+  private updateInspector(
+    s: GameState,
+    selectedUnit: number | null,
+    selectedCell: { floor: number; col: number } | null,
+  ): void {
     const sec = $("inspector");
     const body = $("inspector-body");
+    const h2 = sec.querySelector("h2")!;
     const u = selectedUnit !== null ? s.units.find((x) => x.id === selectedUnit) : undefined;
     if (!u) {
+      // M11: with no shaft selected, a room cell gets its own card.
+      const cellId = selectedCell ? cellAt(s, selectedCell.floor, selectedCell.col) : null;
+      if (selectedCell && cellId) {
+        this.updateRoomInspector(s, body, h2, selectedCell.floor, selectedCell.col, cellId);
+        return;
+      }
       sec.classList.add("hidden");
       this.inspectorSig = "";
+      this.roomSig = "";
       this.trafficEl = null;
       return;
     }
+    h2.textContent = "Elevator";
     const wasHidden = sec.classList.contains("hidden");
     sec.classList.remove("hidden");
 
@@ -982,6 +998,81 @@ export class Hud {
     // The inspector sits below the (scrollable) palette: bring it into view
     // when it opens — after the body is built, so the scroll target has its
     // final height.
+    if (wasHidden) sec.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  // M11 room card: stats + one-off extras for the selected cell.
+  private roomSig = "";
+
+  private updateRoomInspector(
+    s: GameState,
+    body: HTMLElement,
+    h2: HTMLElement,
+    floor: number,
+    col: number,
+    facilityId: string,
+  ): void {
+    const sec = $("inspector");
+    const d = def(facilityId);
+    const owned = extrasAt(s, floor, col);
+    const sig = `${floor}|${col}|${facilityId}|${owned.join(",")}`;
+    h2.textContent = "Room";
+    const wasHidden = sec.classList.contains("hidden");
+    sec.classList.remove("hidden");
+    if (sig === this.roomSig) return; // only rebuild on structural change
+    this.roomSig = sig;
+    body.innerHTML = "";
+
+    const row1 = document.createElement("div");
+    row1.innerHTML = `<b>${d.name}</b> · floor ${floor} · col ${col}`;
+    body.appendChild(row1);
+
+    // Stats line: capacities, demand and relief/coverage.
+    const bits: string[] = [];
+    if (d.capResidents) bits.push(`${d.capResidents} residents`);
+    if (d.capWorkers) bits.push(`${d.capWorkers} workers`);
+    if (d.capGuests) bits.push(`${d.capGuests} hotel rooms`);
+    if (d.demand && d.demandCap) bits.push(`serves ${d.demandCap} ${d.demand}/day`);
+    if (d.relief) bits.push(d.radius ? `relief, covers ±${d.radius} floors` : "relief, whole tower");
+    if (d.maintMult) bits.push("calms nearby elevator breakdowns");
+    if (bits.length > 0) {
+      const st = document.createElement("div");
+      st.className = "dim";
+      st.style.fontSize = "12px";
+      st.textContent = bits.join(" · ");
+      body.appendChild(st);
+    }
+
+    const exTitle = document.createElement("div");
+    exTitle.className = "dim";
+    exTitle.style.fontSize = "12px";
+    exTitle.textContent = "Extras (one-off):";
+    body.appendChild(exTitle);
+
+    for (const e of extrasFor(facilityId)) {
+      const row = document.createElement("div");
+      row.className = "insp-row";
+      const lbl = document.createElement("span");
+      lbl.className = "grow";
+      const has = owned.includes(e.id);
+      lbl.textContent = has ? `✓ ${e.name}` : e.name;
+      if (has) lbl.style.color = "var(--good, #6c6)";
+      lbl.title = e.desc;
+      row.appendChild(lbl);
+      const btn = document.createElement("button");
+      if (has) {
+        btn.textContent = "Installed";
+        btn.disabled = true;
+      } else if (e.unlockStars > s.stars && !isSandbox(s)) {
+        btn.textContent = `Locked ${e.unlockStars}★`;
+        btn.disabled = true;
+      } else {
+        btn.textContent = `$${e.cost.toLocaleString()}`;
+        btn.addEventListener("click", () => this.cb.onBuyExtra(floor, col, e.id));
+      }
+      row.appendChild(btn);
+      body.appendChild(row);
+    }
     if (wasHidden) sec.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 

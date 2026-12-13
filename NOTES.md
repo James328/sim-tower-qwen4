@@ -466,7 +466,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 
 ### Milestone shape (agreed order)
 - [x] M10 "Elevator depth": dispatch modes + car upgrades + breakdowns (done).
-- [ ] M11 "Extras & services": per-room extras + coverage-range services.
+- [x] M11 "Extras & services": per-room extras + coverage-range services (done).
 - [ ] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
 - [ ] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
 - [ ] M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
@@ -502,6 +502,37 @@ What shipped, and the choices behind it:
 - Deliberately skipped for now: schedule presets ("save as preset"), which
   only pays off with many shafts — follow-up if M12 money work makes
   per-shaft tuning common.
+
+## M11 notes (extras & services, 2026-12-13)
+
+- **Spatial coverage services**: `FacilityDef.radius` (security ±6, cleaning
+  ±4; medical/parking/gardens stay global, radius undefined). `computeDemand`
+  now weights each floor's need by its population share and returns
+  `coverageByFloor` + per-floor relief, so a station at the bottom genuinely
+  stops serving floor 20. `serviceMet` is population-weighted coverage of all
+  relief-bearing kinds. Balance test still green (<1000 frustrated over 60
+  days) with no retuning.
+- **Maintenance Hub** (service, $2200, upkeep 48, energy 2, 2★, radius 4,
+  relief 1, `maintMult: 0.6`): `maintAt(state, floor)` multiplies car
+  breakdown rate by 0.6 per hub in range, floored at 0.4. Lives in
+  elevators.ts next to the breakdown code.
+- **Per-room extras** (`src/sim/extras.ts`): 7 one-off purchases — plants
+  $500, blinds $450, walls $800, coffee $900 (capMult 1.15), restroom $700
+  (capMult 1.2), pianist $1600 (lobby, appeal 1.06), gym $2500 (3★, cut 0.8).
+  Effects aggregate tower-wide: stressCut capped 6, appeal cap 1.3; capMult is
+  per-cell on that room's demand supply. Star-gated per facility def.
+- **Storage**: `FloorState.extras?: Record<col, extraId[]>` — optional field,
+  legacy saves load unchanged, SAVE_VERSION stays 1. Demolish deletes the
+  cell's extras, no refund (same rule as M10 upgrades); extras not undoable,
+  and not in blueprints (follow-up if asked).
+- **UI**: select-tool tap on a facility cell opens a room card reusing
+  `#inspector` (dynamic "Room"/"Elevator" heading) with stats + buy buttons;
+  `selectedCell` cleared on tool change/new game/undo/Escape. Service rooms
+  draw their coverage band + the selected cell outline (`ViewOptions.coverage`
+  / `selectedCell`). New `maintenance` sprite in spriteart.ts.
+- Tests: `tests/m11.test.ts` (13 cases: radius band edges, population
+  weighting, maintAt stacking, extras gating/caps, demolish cleanup, legacy
+  save, determinism). Suite: 157/157.
 
 ## To-do
 

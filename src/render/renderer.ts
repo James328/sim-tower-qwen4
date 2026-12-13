@@ -37,6 +37,10 @@ export interface ViewOptions {
   alpha: number; // sub-tick interpolation 0..1 for car positions
   showRequests: boolean;
   heatmap: boolean; // M2 diagnostic: per-floor wait-time overlay
+  // M11: floor band shaded when a coverage service (or maintenance hub) is
+  // selected, plus the selected room cell outline.
+  coverage: { lo: number; hi: number } | null;
+  selectedCell: { floor: number; col: number } | null;
 }
 
 export function worldY(floor: number): number {

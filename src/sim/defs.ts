@@ -175,6 +175,7 @@ export const FACILITIES: readonly FacilityDef[] = [
     color: "security",
     belowOk: true,
     relief: 3,
+    radius: 6, // M11: covers floors ±6 instead of the whole tower
   },
   {
     id: "cleaning",
@@ -190,6 +191,22 @@ export const FACILITIES: readonly FacilityDef[] = [
     demand: "clean",
     demandCap: 120,
     relief: 3,
+    radius: 4, // M11: covers floors ±4
+  },
+  {
+    id: "maintenance",
+    name: "Maintenance Hub",
+    category: "service",
+    cost: 2200,
+    upkeep: 48,
+    energyUse: 2,
+    unlockStars: 2,
+    glyph: "T",
+    color: "maintenance",
+    belowOk: true,
+    relief: 1,
+    radius: 4,
+    maintMult: 0.6, // M11: elevator cars in range break down 40% less
   },
   {
     id: "recycling",

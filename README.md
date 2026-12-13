@@ -40,6 +40,20 @@ tower is choking.
 
 ![Elevator inspector](docs/screenshots/elevator-inspector.png)
 
+### Services with reach, and room extras
+
+Security Offices and Cleaning Closets don't blanket the tower — they relieve
+the floors within a radius (±6 and ±4), so where you place them matters and
+tall towers need several. Medical and parking still cover everything. Select
+any room (tap it with the select tool) to open its card: service rooms show
+their coverage band on the tower, and fit-for-purpose extras — plants, quiet
+walls, a gym corner, a pianist in the lobby — can be bought per room for a
+one-off fee. A new Maintenance Hub calms elevator breakdowns on nearby floors.
+
+![Room inspector with extras](docs/screenshots/room-extras.png)
+
+![Service coverage band](docs/screenshots/service-coverage.png)
+
 ### Scenarios and the daily challenge
 
 Four rescue scenarios with fixed seeds and objective checklists, plus a daily

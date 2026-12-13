@@ -2,6 +2,7 @@ import { def } from "./defs";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
 import { hasEffect } from "./effects";
+import { capMultAt, extraEffects } from "./extras";
 import { footfallMult, seasonOf } from "./seasons";
 import { TICKS_PER_DAY, type GameState } from "./types";
 
@@ -92,6 +93,8 @@ export interface DemandReport {
   demandMet: number;
   serviceMet: number;
   byKind: Record<string, { demand: number; supply: number; met: number }>;
+  // M11: per-floor relief coverage 0..1 (floors without people omitted).
+  coverageByFloor: Record<number, number>;
 }
 
 export function computeDemand(state: GameState): DemandReport {
@@ -118,11 +121,14 @@ export function computeDemand(state: GameState): DemandReport {
         ((escalatorsByFloor[n] ?? 0) +
           (escalatorsByFloor[n - 1] ?? 0) +
           (escalatorsByFloor[n + 1] ?? 0));
-    for (const id of state.floors[n].cells) {
+    for (let col = 0; col < state.floors[n].cells.length; col++) {
+      const id = state.floors[n].cells[col];
       if (!id) continue;
       const d = def(id);
       if (!d.demand || !d.demandCap) continue;
-      supply[d.demand] = (supply[d.demand] ?? 0) + d.demandCap * (d.demand === "food" || d.demand === "shopping" ? boost : 1);
+      // M11: per-room extras (coffee machines, customer restrooms) raise caps.
+      const cap = d.demandCap * capMultAt(state, n, col);
+      supply[d.demand] = (supply[d.demand] ?? 0) + cap * (d.demand === "food" || d.demand === "shopping" ? boost : 1);
     }
   }
 
@@ -140,19 +146,47 @@ export function computeDemand(state: GameState): DemandReport {
     weightSum += DEMAND_WEIGHTS[kind] ?? 0;
   }
 
-  // Relief coverage (services vs. people in the tower).
-  let reliefSupply = 0;
+  // M11 relief coverage is spatial: service rooms with a radius cover the
+  // floors near them; radius-less ones (medical, gardens, …) cover everything.
+  // Each floor's need follows its share of the population, and serviceMet is
+  // the population-weighted coverage.
+  const alloc = computeAllocation(state);
+  const totalPop = Object.values(alloc.popByFloor).reduce((s, p) => s + p, 0);
+  let globalRelief = 0;
+  const localByFloor: { floor: number; relief: number; radius: number }[] = [];
   for (const key of Object.keys(state.floors)) {
-    for (const id of state.floors[Number(key)].cells) {
+    const n = Number(key);
+    for (const id of state.floors[n].cells) {
       if (!id) continue;
       const d = def(id);
-      if (d.relief) reliefSupply += d.relief;
+      if (!d.relief) continue;
+      if (d.radius) localByFloor.push({ floor: n, relief: d.relief, radius: d.radius });
+      else globalRelief += d.relief;
     }
   }
   const reliefNeed = state.people.residents * 0.4 + state.people.guests * 0.25 + state.people.visitors * 0.08;
-  const serviceMet = reliefNeed <= 0 ? 1 : Math.min(1, reliefSupply / reliefNeed);
+  const coverageByFloor: DemandReport["coverageByFloor"] = {};
+  let serviceMet = 1;
+  if (totalPop > 0 && reliefNeed > 0) {
+    let covered = 0;
+    for (const key of Object.keys(alloc.popByFloor)) {
+      const n = Number(key);
+      const share = (alloc.popByFloor[n] ?? 0) / totalPop;
+      const needF = reliefNeed * share;
+      let supplyF = globalRelief;
+      for (const st of localByFloor) {
+        if (Math.abs(st.floor - n) <= st.radius) supplyF += st.relief;
+      }
+      const cov = needF <= 0 ? 1 : Math.min(1, supplyF / needF);
+      coverageByFloor[n] = cov;
+      covered += share * cov;
+    }
+    serviceMet = covered;
+  } else {
+    for (const key of Object.keys(alloc.popByFloor)) coverageByFloor[Number(key)] = 1;
+  }
 
-  return { demandMet: weightSum > 0 ? weightedMet / weightSum : 1, serviceMet, byKind };
+  return { demandMet: weightSum > 0 ? weightedMet / weightSum : 1, serviceMet, byKind, coverageByFloor };
 }
 
 // M4: running the tower short of energy or water keeps tenants on edge.
@@ -175,10 +209,12 @@ export function updateTenants(state: GameState): void {
   state.serviceMet = report.serviceMet;
 
   const waitFrac = Math.min(1, state.avgWaitEwma / 30);
+  const extras = extraEffects(state); // M11: room upgrades calm the tower
   const stressTarget =
     100 *
-    difficultyDef(state).stressMult *
-    (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac) +
+      difficultyDef(state).stressMult *
+      (0.45 * (1 - report.demandMet) + 0.18 * (1 - report.serviceMet) + 0.3 * waitFrac) -
+    extras.stressCut +
     greenStressTerm(state);
   state.people.stress += (stressTarget - state.people.stress) * 0.03;
   state.people.stress = Math.max(0, Math.min(100, state.people.stress));
@@ -187,12 +223,13 @@ export function updateTenants(state: GameState): void {
   const alloc = computeAllocation(state);
   const funCap = alloc.facilityFloors.reduce((s, f) => s + f.cap, 0);
   // M5: footfall follows the season (and the festival day); a viral moment
-  // multiplies whatever the season allows.
+  // multiplies whatever the season allows. M11: lobby appeal (pianist) too.
   const visitorTarget = Math.min(
     funCap * 0.9,
     ((state.people.residents + state.people.workers) * 0.6 + 40 * state.stars) *
       footfallMult(seasonOf(state)) *
-      (hasEffect(state, "viral") ? 1.4 : 1),
+      (hasEffect(state, "viral") ? 1.4 : 1) *
+      extras.appealMult,
   );
   state.people.visitors += (visitorTarget - state.people.visitors) * 0.02;
   state.people.visitors = Math.max(0, state.people.visitors);
