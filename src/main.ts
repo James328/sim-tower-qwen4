@@ -3,6 +3,7 @@ import { encodeShareCode, isTamperedCode, parseDailyHash, dailyScore, todayUTC }
 import {
   build,
   canBuild,
+  cellAt,
   demolish,
   placeElevator,
   removeElevator,
@@ -16,12 +17,14 @@ import {
   upgradeCarSize,
   upgradeSpeed,
 } from "./sim/tower";
+import { buyExtra } from "./sim/extras";
+import { def } from "./sim/defs";
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
 import { saveToGallery } from "./sim/gallery";
 import { createAgentLayer, updateAgents, type AgentLayer } from "./sim/agents";
 import { UndoStack, restoreBuildSnapshot } from "./sim/undo";
-import { TICKS_PER_DAY, type GameState } from "./sim/types";
+import { MAX_FLOOR, MIN_FLOOR, TICKS_PER_DAY, type GameState } from "./sim/types";
 import {
   CELL_H,
   CELL_W,
@@ -65,6 +68,7 @@ let state: GameState = loadGame() ?? newGame(randomSeed());
 let speed = 1;
 let tool: Tool = { kind: "facility", id: "office" };
 let selectedUnit: number | null = null;
+let selectedCell: { floor: number; col: number } | null = null; // M11 room select
 let hover: HoverInfo | null = null;
 let drag: DragPreview | null = null;
 const camera: Camera = { scrollY: -300, zoom: 1 };
@@ -100,6 +104,7 @@ function startRun(action: NewGameAction): void {
     state = startDaily(action.date);
   }
   selectedUnit = null;
+  selectedCell = null;
   camera.scrollY = -300;
   lastAutoSaveDay = 0;
   dailyUrlSet = false;
@@ -123,6 +128,7 @@ function undoBuild(): void {
   }
   restoreBuildSnapshot(state, snap);
   selectedUnit = null;
+  selectedCell = null;
   drag = null;
   hud.toast("Undid last construction action.", "info");
 }
@@ -130,7 +136,10 @@ function undoBuild(): void {
 const hud = new Hud({
   onTool: (t) => {
     tool = t;
-    if (t.kind !== "select") selectedUnit = null;
+    if (t.kind !== "select") {
+      selectedUnit = null;
+      selectedCell = null;
+    }
   },
   onSpeed: (s) => {
     speed = s;
@@ -196,6 +205,11 @@ const hud = new Hud({
   },
   onRepairCars: (id) => {
     const r = repairCars(state, id);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  // M11 room extras: one-off purchase, not undoable (same rule as upgrades).
+  onBuyExtra: (floor, col, extraId) => {
+    const r = buyExtra(state, floor, col, extraId);
     hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
   },
   onReduceMotion: (on) => {
@@ -356,10 +370,18 @@ wrap.addEventListener("pointermove", (e) => {
 function endPointer(e: PointerEvent): void {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinchDist = 0;
-  // A tap with the select tool (little or no movement) inspects a shaft.
+  // A tap with the select tool (little or no movement) inspects a shaft, or
+  // (M11) the room cell under the cursor when there's no shaft.
   if (pendingSelect && panMoved < 6 && pointers.size === 0) {
     const u = shaftAt(state, pendingSelect.col, pendingSelect.floor);
-    selectedUnit = u ? u.id : null;
+    if (u) {
+      selectedUnit = u.id;
+      selectedCell = null;
+    } else {
+      selectedUnit = null;
+      const cellId = cellAt(state, pendingSelect.floor, pendingSelect.col);
+      selectedCell = cellId ? { floor: pendingSelect.floor, col: pendingSelect.col } : null;
+    }
     pendingSelect = null;
     panY = null;
     return;
@@ -415,6 +437,7 @@ window.addEventListener("keydown", (e) => {
       document.getElementById("daily-dialog")!.classList.add("hidden");
     }
     selectedUnit = null;
+    selectedCell = null;
     drag = null;
   }
 });
@@ -465,6 +488,18 @@ function frame(now: number): void {
   if (speed > 0 && !state.flags.over && !reducedMotion) {
     updateAgents(agentLayer, state, (dt / 1000) * speed);
   }
+  // M11: shade the coverage band of a selected service room.
+  let coverage: { lo: number; hi: number } | null = null;
+  if (selectedCell) {
+    const selId = cellAt(state, selectedCell.floor, selectedCell.col);
+    const selDef = selId ? def(selId) : null;
+    if (selDef?.radius) {
+      coverage = {
+        lo: Math.max(MIN_FLOOR, selectedCell.floor - selDef.radius),
+        hi: Math.min(MAX_FLOOR, selectedCell.floor + selDef.radius),
+      };
+    }
+  }
   if (stageReady) {
     stage.render({
       state,
@@ -477,6 +512,8 @@ function frame(now: number): void {
         alpha,
         showRequests: true,
         heatmap: hud.heatmap,
+        coverage,
+        selectedCell,
       },
       agents: agentLayer,
       dtSec: dt / 1000,
@@ -486,7 +523,7 @@ function frame(now: number): void {
     });
   }
 
-  hud.update(state, selectedUnit);
+  hud.update(state, selectedUnit, selectedCell);
   hud.expireToasts();
   requestAnimationFrame(frame);
 }

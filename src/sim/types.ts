@@ -41,6 +41,11 @@ export interface FacilityDef {
   workerIncome?: number; // revenue per worker per day
   guestRate?: number; // revenue per guest per day
   relief?: number; // daily stress-relief points provided
+  // M11 coverage services: when set, the facility's relief (and the new
+  // maintenance hub's breakdown calming) reaches floors within |Δ| ≤ radius
+  // of it instead of the whole tower.
+  radius?: number;
+  maintMult?: number; // M11 maintenance hub: multiply the breakdown rate
   shopBoost?: number; // escalator: adds this fraction to food/shopping caps nearby
   spanMax?: number; // elevator units only: max floors in one span
   carCost?: number; // extra cost per additional car
@@ -105,6 +110,8 @@ export interface ElevatorUnit {
 
 export interface FloorState {
   cells: (string | null)[]; // facility id per column, length TOWER_WIDTH
+  // M11 per-room extras, keyed by column (optional: legacy saves lack it).
+  extras?: Record<number, string[]>;
 }
 
 export interface VipState {

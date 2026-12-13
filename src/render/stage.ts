@@ -618,6 +618,20 @@ export class Stage {
           .stroke({ width: 2, color: hex(STRUCT.preview) });
       }
     }
+    // M11: coverage band for the selected service room + room cell outline.
+    if (view.coverage) {
+      const { lo, hi } = view.coverage;
+      this.ovG
+        .rect(LABEL_W, worldY(hi), TOWER_PX_W, (hi - lo + 1) * CELL_H)
+        .fill({ color: 0x6fb3e8, alpha: 0.12 })
+        .stroke({ width: 1, color: hex(STRUCT.preview), alpha: 0.5 });
+    }
+    if (view.selectedCell) {
+      const { floor, col } = view.selectedCell;
+      this.ovG
+        .rect(LABEL_W + col * CELL_W + 1, worldY(floor) + 1, CELL_W - 2, CELL_H - 2)
+        .stroke({ width: 2, color: hex(STRUCT.preview) });
+    }
   }
 
   destroy(): void {

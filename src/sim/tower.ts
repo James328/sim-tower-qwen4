@@ -132,6 +132,8 @@ export function demolish(state: GameState, floor: number, col: number): OpResult
   const d = def(id);
   state.cash += Math.round(d.cost * 0.3);
   f.cells[col] = null;
+  // M11: extras go with the room (no refund on them).
+  if (f.extras?.[col]) delete f.extras[col];
   return { ok: true, msg: `Demolished ${d.name} (+$${Math.round(d.cost * 0.3).toLocaleString()})` };
 }
 

@@ -156,6 +156,23 @@ function inZone(z: { lo: number; hi: number } | null, lobby: number, f: number):
   return (f >= z.lo && f <= z.hi) || f === lobby;
 }
 
+// M11: maintenance hubs near a car's floor scale its breakdown rate — 0.6 per
+// hub in range (radius from the def), floored at 0.4 so one hub never fully
+// stops failures.
+export function maintAt(state: GameState, floor: number): number {
+  const d = def("maintenance");
+  const r = d.radius ?? 4;
+  let hubs = 0;
+  for (const key of Object.keys(state.floors)) {
+    const n = Number(key);
+    if (Math.abs(n - floor) > r) continue;
+    for (const id of state.floors[n].cells) {
+      if (id === "maintenance") hubs++;
+    }
+  }
+  return hubs === 0 ? 1 : Math.max(0.4, (d.maintMult ?? 0.6) ** hubs);
+}
+
 // ---- M10 breakdowns ----
 // Seeded, rare, self-healing. Riders are dumped at the nearest floor as fresh
 // lobby-bound calls; rush repair is a cash shortcut (tower.ts repairCars).
@@ -166,7 +183,7 @@ export function stepBreakdowns(state: GameState, rate: number = BREAK_RATE): voi
       if ((car.outFor ?? 0) > 0) {
         car.outFor = (car.outFor ?? 1) - 1;
         if (car.outFor === 0) state.notices.push({ kind: "info", text: `Elevator (col ${u.col}): car repaired` });
-      } else if (nextChance(rng, rate)) {
+      } else if (nextChance(rng, rate * maintAt(state, Math.round(car.pos)))) {
         car.outFor = BREAK_TICKS;
         const f = Math.round(car.pos);
         if (car.load > 0 && f !== 0) pushTrip(state, f, f > 0 ? "down" : "up", 0, car.load);
