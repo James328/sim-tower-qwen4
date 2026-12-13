@@ -584,7 +584,7 @@ export class Hud {
     const ePct = g.energyLoad > 0 ? Math.min(100, Math.round((g.energyLoad / g.energySupply) * 100)) : 0;
     const wPct = g.waterLoad > 0 ? Math.min(100, Math.round((g.waterLoad / g.waterCap) * 100)) : 0;
     const sig =
-      `${g.energySupply}/${g.energyLoad}|${Math.round(g.waterCap)}/${Math.round(g.waterLoad)}|${g.eco}` +
+      `${Math.round(g.energySupply)}/${Math.round(g.energyLoad)}|${Math.round(g.waterCap)}/${Math.round(g.waterLoad)}|${g.eco}` +
       `|${s.effects.map((e) => `${e.kind}${e.untilDay}`).join(",")}`;
     if (sig === this.systemsSig) return;
     this.systemsSig = sig;
@@ -611,7 +611,7 @@ export class Hud {
     body.appendChild(
       row(
         "Energy",
-        `${g.energySupply} / ${g.energyLoad} units`,
+        `${Math.round(g.energySupply)} / ${Math.round(g.energyLoad)} units`,
         ePct,
         g.energyShort > 0,
       ),
