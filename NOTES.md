@@ -459,7 +459,12 @@ venues/events, 10 money, 11 systems/services, 12 five stars, 13 view styles,
   spriteart rect tables port to iso faces with modest rework. Floor-slice view
   and section cut are the signature 3D ideas worth borrowing first.
 
-### Suggested milestone shape (proposal, not decided)
+### Session goal decision (2026-12-13)
+The user adopted this list as the session goal, with one hard stop:
+**do NOT start the 3D isometric renderer** (or any 3D work) until explicitly
+asked. Everything else proceeds in milestone-shaped PRs, in the order below.
+
+### Milestone shape (agreed order)
 - M10 "Elevator depth": dispatch modes + car upgrades + stops + breakdowns.
 - M11 "Extras & services": per-room extras + coverage-range services.
 - M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
