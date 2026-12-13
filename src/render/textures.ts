@@ -10,6 +10,7 @@ import { Texture } from "pixi.js";
 import { makeRng, nextInt, nextRange } from "../sim/rng";
 import { facilityColor, isColorBlind, shade } from "./palette";
 import { ART, GENERIC_ART, type Rect, type TileArt } from "./spriteart";
+import { ROOM_ART, type SpanArt } from "./roomart";
 
 export const CELL_W = 34;
 export const CELL_H = 30;
@@ -70,10 +71,11 @@ function litCanvas(art: TileArt): HTMLCanvasElement {
 
 // A room is drawn as ONE continuous interior across its whole footprint, not
 // as a row of self-bordered square tiles: chrome (outline, trim, floor) sits
-// only on the room's outer edge, and the cell's furniture repeats inside the
-// span with a floor strip under every storey. That is what makes a 3×1
-// restaurant read as one wide room instead of three separate ones.
-function roomChrome(ctx: Ctx, art: TileArt, color: string, w: number, h: number): void {
+// only on the room's outer edge. Footprints with a bespoke full-span table in
+// roomart.ts get one hand-placed composition; everything else repeats the
+// cell's furniture inside the span with a floor strip under every storey, so
+// a 3×1 restaurant still reads as one wide room instead of three separate ones.
+function roomChrome(ctx: Ctx, art: { wall?: string; floor?: string }, color: string, w: number, h: number): void {
   const W = w * CELL_W;
   const H = h * CELL_H;
   const wall = art.wall ?? shade(color, 0.82);
@@ -111,6 +113,22 @@ function roomLitCanvas(art: TileArt, w: number, h: number): HTMLCanvasElement {
       for (let d = 0; d < w; d++) drawRectsAt(ctx, art.lit, d * CELL_W, y0);
     }
   }
+  return c;
+}
+
+// M17: bespoke full-span compositions (roomart.ts). Chrome is the same as the
+// repeated path; the rect tables are drawn once, in span coordinates.
+function roomSpanCanvas(art: SpanArt, color: string, w: number, h: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(w * CELL_W, h * CELL_H);
+  roomChrome(ctx, art, color, w, h);
+  drawRects(ctx, art.b);
+  drawRects(ctx, art.d);
+  return c;
+}
+
+function roomSpanLitCanvas(art: SpanArt, w: number, h: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(w * CELL_W, h * CELL_H);
+  if (art.lit) drawRects(ctx, art.lit);
   return c;
 }
 
@@ -286,14 +304,23 @@ export function buildTextures(): Textures {
 
   // Room-span cache: the footprint combos are few (1x1, 2x1, 3x1, 3x2), so
   // baking on first use is cheaper than pre-rendering every combination.
+  // Footprints with a bespoke full-span table (roomart.ts) win over the
+  // per-cell repeat.
   const roomTexCache = new Map<string, Texture>();
   const roomLitCache = new Map<string, Texture>();
   const roomTile = (id: string, w: number, h: number): Texture => {
     const key = `${id}:${w}x${h}`;
     let t = roomTexCache.get(key);
     if (!t) {
+      const span = ROOM_ART[key];
       const art = ART[id];
-      t = tex(art ? roomCanvas(art, facilityColor(id), w, h) : roomCanvas(GENERIC_ART, "#8a94a2", w, h));
+      t = tex(
+        span
+          ? roomSpanCanvas(span, facilityColor(id), w, h)
+          : art
+            ? roomCanvas(art, facilityColor(id), w, h)
+            : roomCanvas(GENERIC_ART, "#8a94a2", w, h),
+      );
       roomTexCache.set(key, t);
     }
     return t;
@@ -302,7 +329,8 @@ export function buildTextures(): Textures {
     const key = `${id}:${w}x${h}`;
     let t = roomLitCache.get(key);
     if (!t) {
-      t = tex(roomLitCanvas(ART[id] ?? GENERIC_ART, w, h));
+      const span = ROOM_ART[key];
+      t = tex(span ? roomSpanLitCanvas(span, w, h) : roomLitCanvas(ART[id] ?? GENERIC_ART, w, h));
       roomLitCache.set(key, t);
     }
     return t;
