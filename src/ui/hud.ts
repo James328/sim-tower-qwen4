@@ -28,6 +28,21 @@ import {
 import { setColorBlind, isColorBlind } from "../render/palette";
 import { dayOf } from "../sim/tenants";
 import {
+  LOAN_RATE,
+  LOAN_STEP,
+  QUARTER_DAYS,
+  RENT_TIERS,
+  TAX_RATE,
+  leaseSatOf,
+  loanHeadroom,
+  marketAt,
+  propertyTaxDue,
+  rentTierOf,
+  towerValue,
+  type RentKind,
+} from "../sim/finance";
+import type { RentTier } from "../sim/types";
+import {
   TICKS_PER_DAY,
   type ControllerTier,
   type DaySlot,
@@ -74,6 +89,10 @@ export interface HudCallbacks {
   onSetStandby(id: number, floor: number | null): void;
   onRepairCars(id: number): void;
   onBuyExtra(floor: number, col: number, extraId: string): void; // M11
+  // M12 money & tenants:
+  onSetRentTier(kind: RentKind, tier: RentTier): void;
+  onBorrow(): void;
+  onRepayLoan(): void;
   onReduceMotion(on: boolean): void; // M7 accessibility
 }
 
@@ -451,6 +470,7 @@ export class Hud {
     this.updateBanners(state);
     this.updateComplaints(state);
     this.updateSystems(state);
+    this.updateFinance(state);
     this.updateGoals(state);
     this.updateInspector(state, selectedUnit, selectedCell);
     this.drainNotices(state);
@@ -584,6 +604,119 @@ export class Hud {
         ? `Grid & water premium $${premium.toLocaleString()}/day. Solar arrays, water recyclers and gardens cut it — and lift the eco rating that gates 4★+.`
         : `Self-sufficient on energy and water. Green grants arrive at eco 30+.`;
     body.appendChild(hint);
+  }
+
+  // ---- finances panel (M12): market, rent levels, lease sat, loan, tax ----
+
+  private financeSig = "";
+
+  private updateFinance(s: GameState): void {
+    const day = dayOf(s);
+    const m = marketAt(s.seed, day);
+    const value = towerValue(s);
+    const loan = s.loan ?? 0;
+    const head = loanHeadroom(s);
+    const lease = leaseSatOf(s);
+    const sig =
+      `${m.state}|${rentTierOf(s, "condo")}|${rentTierOf(s, "office")}|${loan}|${value}|${lease}|${day}`;
+    if (sig === this.financeSig) return;
+    this.financeSig = sig;
+
+    const body = $("finance-body");
+    body.innerHTML = "";
+
+    // Market of the current quarter.
+    const nextReview = (m.quarter + 1) * QUARTER_DAYS + 1;
+    const mkt = document.createElement("div");
+    mkt.className = "fin-row";
+    mkt.innerHTML =
+      `<div class="fin-head"><b>Market — ${m.label}</b><span class="dim">renews day ${nextReview}</span></div>` +
+      `<div class="fin-note">Rent income ×${m.income} · move-ins ×${m.pull}. The market turns each quarter (${QUARTER_DAYS} days).</div>`;
+    body.appendChild(mkt);
+
+    // Lease satisfaction bar.
+    const leaseRow = document.createElement("div");
+    leaseRow.className = "fin-row";
+    const leaseHead = document.createElement("div");
+    leaseHead.className = "fin-head";
+    leaseHead.innerHTML = `<b>Lease satisfaction</b><span class="dim">${lease}%</span>`;
+    const leaseBar = document.createElement("div");
+    leaseBar.className = "bar fin-bar";
+    const leaseFill = document.createElement("span");
+    leaseFill.style.width = `${lease}%`;
+    leaseFill.style.background = lease >= 60 ? "var(--good)" : lease >= 40 ? "var(--warn)" : "var(--bad)";
+    leaseBar.appendChild(leaseFill);
+    leaseRow.append(leaseHead, leaseBar);
+    body.appendChild(leaseRow);
+
+    // Rent levels per rent-charging room type.
+    for (const kind of ["condo", "office"] as const) {
+      const row = document.createElement("div");
+      row.className = "fin-row";
+      const cur = rentTierOf(s, kind);
+      const head = document.createElement("div");
+      head.className = "fin-head";
+      const t = RENT_TIERS[cur];
+      head.innerHTML =
+        `<b>${kind === "condo" ? "Condo" : "Office"} rent</b><span class="dim">income ×${(t.income * m.income).toFixed(2)} · pull ×${(t.pull * m.pull).toFixed(2)}</span>`;
+      const seg = document.createElement("div");
+      seg.className = "fin-seg";
+      for (const tier of Object.keys(RENT_TIERS) as RentTier[]) {
+        const b = document.createElement("button");
+        b.textContent = RENT_TIERS[tier].label;
+        b.title =
+          tier === "discount"
+            ? "Cheaper rent: slower income, faster move-ins"
+            : tier === "premium"
+              ? "Pricey rent: more income, slower move-ins, grumbles in a weak market"
+              : "The balanced default";
+        if (tier === cur) b.classList.add("active");
+        b.addEventListener("click", () => this.cb.onSetRentTier(kind, tier));
+        seg.appendChild(b);
+      }
+      row.append(head, seg);
+      body.appendChild(row);
+    }
+
+    // Tower value + loan line.
+    const valRow = document.createElement("div");
+    valRow.className = "fin-row";
+    const valHead = document.createElement("div");
+    valHead.className = "fin-head";
+    valHead.innerHTML = `<b>Tower value</b><span class="dim">$${value.toLocaleString()}</span>`;
+    valRow.appendChild(valHead);
+    if (loan > 0) {
+      const loanNote = document.createElement("div");
+      loanNote.className = "fin-note";
+      loanNote.textContent = `Loan $${loan.toLocaleString()} · interest $${Math.round(loan * LOAN_RATE).toLocaleString()}/day.`;
+      valRow.appendChild(loanNote);
+    }
+    const btns = document.createElement("div");
+    btns.className = "fin-btns";
+    const borrowBtn = document.createElement("button");
+    borrowBtn.textContent = `Borrow $${(LOAN_STEP / 1000).toFixed(0)}k`;
+    borrowBtn.disabled = head <= 0;
+    borrowBtn.title = head > 0 ? `Headroom: $${head.toLocaleString()} (50% of tower value)` : "No headroom — grow the tower";
+    borrowBtn.addEventListener("click", () => this.cb.onBorrow());
+    const repayBtn = document.createElement("button");
+    repayBtn.textContent = loan > 0 ? "Repay" : "No loan";
+    repayBtn.disabled = loan <= 0 || s.cash <= 0;
+    repayBtn.title = "Repay as much of the loan as your cash allows";
+    repayBtn.addEventListener("click", () => this.cb.onRepayLoan());
+    btns.append(borrowBtn, repayBtn);
+    valRow.appendChild(btns);
+    body.appendChild(valRow);
+
+    // Next property tax.
+    const taxRow = document.createElement("div");
+    taxRow.className = "fin-note";
+    // Next property tax: days 91, 181, 271, … (the day a quarter ends).
+    const dueDay = day + ((((90 - day) % 90) + 90) % 90) + 1;
+    taxRow.textContent =
+      loan > 0
+        ? `Property tax ≈ $${propertyTaxDue(s).toLocaleString()} due day ${dueDay}.`
+        : `Property tax (${(TAX_RATE * 100).toFixed(2)}% of value, ≈$${propertyTaxDue(s).toLocaleString()}) lands day ${dueDay}.`;
+    body.appendChild(taxRow);
   }
 
   // ---- objectives panel (M2 goal ladder; M3 scenario/daily modes) ----

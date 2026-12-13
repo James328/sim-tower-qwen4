@@ -18,6 +18,7 @@ import {
   upgradeSpeed,
 } from "./sim/tower";
 import { buyExtra } from "./sim/extras";
+import { borrow, repayLoan, setRentTier } from "./sim/finance";
 import { def } from "./sim/defs";
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
@@ -210,6 +211,18 @@ const hud = new Hud({
   // M11 room extras: one-off purchase, not undoable (same rule as upgrades).
   onBuyExtra: (floor, col, extraId) => {
     const r = buyExtra(state, floor, col, extraId);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  // M12 money & tenants.
+  onSetRentTier: (kind, tier) => {
+    setRentTier(state, kind, tier);
+  },
+  onBorrow: () => {
+    const r = borrow(state);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  onRepayLoan: () => {
+    const r = repayLoan(state);
     hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
   },
   onReduceMotion: (on) => {

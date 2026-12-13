@@ -3,8 +3,11 @@ import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
 import { hasEffect } from "./effects";
 import { capMultAt, extraEffects } from "./extras";
+import { leaseSatOf, rentPullMult } from "./finance";
 import { footfallMult, seasonOf } from "./seasons";
-import { TICKS_PER_DAY, type GameState } from "./types";
+import { dayOf, type GameState } from "./types";
+
+export { dayOf }; // M12: dayOf moved to types.ts; re-exported for callers.
 
 // Aggregate tenant model (M1): no individual agents yet — population is
 // tracked tower-wide and allocated across floors by capacity. This keeps the
@@ -242,6 +245,11 @@ export function updateTenants(state: GameState): void {
 export function dayTenants(state: GameState): void {
   const alloc = computeAllocation(state);
   const stress = state.people.stress;
+  // M12: lease satisfaction gates move-ins and, when it sags, nudges people
+  // out on top of the stress rule; rent levels and the market scale growth.
+  const leaseSat = leaseSatOf(state);
+  const resPull = rentPullMult(state, "condo");
+  const workPull = rentPullMult(state, "office");
 
   // Move-outs when stress is high.
   if (stress > 70) {
@@ -249,22 +257,26 @@ export function dayTenants(state: GameState): void {
     state.people.residents = Math.max(0, state.people.residents - out);
     state.dayStats.movedOut += Math.round(out);
   }
+  // M12: unhappy with their lease terms (bad rent fit, weak services, long
+  // waits) — a slower trickle than the stress exodus.
+  if (leaseSat < 38) {
+    const out = state.people.residents * 0.012 * ((38 - leaseSat) / 38);
+    state.people.residents = Math.max(0, state.people.residents - out);
+    state.dayStats.movedOut += Math.round(out);
+  }
 
-  // Growth requires a lobby, calm tenants and decent demand coverage.
+  // Growth requires a lobby, calm tenants, decent demand coverage and a
+  // lease people are happy with; rent level and market scale the pace.
   const hasLobby = (state.floors[0]?.cells.some((c) => c === "lobby") ?? false);
-  if (hasLobby && stress < 55 && state.demandMet > 0.4 && state.people.residents < alloc.resCap) {
-    const inc = Math.max(3, alloc.resCap * 0.025);
+  if (hasLobby && stress < 55 && state.demandMet > 0.4 && leaseSat > 45 && state.people.residents < alloc.resCap) {
+    const inc = Math.max(3, alloc.resCap * 0.025) * resPull;
     const added = Math.min(inc, alloc.resCap - state.people.residents);
     state.people.residents += added;
     state.dayStats.movedIn += Math.round(added);
     state.lifetime.movedIn += Math.round(added);
   }
   if (hasLobby && stress < 65 && state.people.workers < alloc.workCap) {
-    const inc = Math.max(2, alloc.workCap * 0.03);
+    const inc = Math.max(2, alloc.workCap * 0.03) * workPull;
     state.people.workers += Math.min(inc, alloc.workCap - state.people.workers);
   }
-}
-
-export function dayOf(state: GameState): number {
-  return Math.floor(state.tick / TICKS_PER_DAY) + 1;
 }
