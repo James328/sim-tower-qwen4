@@ -417,8 +417,10 @@ export class Stage {
       for (let c = 0; c < TOWER_WIDTH; c++) {
         const id = cells[c];
         const t = rec.tiles[c]!;
+        const l = rec.lit[c]!;
         if (id) {
           t.texture = tex.tiles[id] ?? tex.generic;
+          l.texture = tex.lit[id] ?? tex.genericLit;
           t.visible = true;
         } else {
           t.visible = false;
@@ -576,7 +578,7 @@ export class Stage {
         col = state.units.find((u) => u.id === a.unitId)?.col ?? a.x;
       }
       s.texture = tex.agents[a.purpose * 2 + (a.mode === "walk" ? walkFrame : 0)];
-      s.position.set(LABEL_W + (col + 0.5) * CELL_W - 3, worldY(a.floor) + CELL_H * 0.55 - 5);
+      s.position.set(LABEL_W + (col + 0.5) * CELL_W - 4, worldY(a.floor) + CELL_H * 0.55 - 4);
       s.visible = true;
     }
   }
