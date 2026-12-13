@@ -12,7 +12,7 @@ import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import type { AgentLayer } from "../sim/agents";
 import { roomAt } from "../sim/rooms";
 import { weatherOf } from "../sim/weather";
-import { MAX_FLOOR, MIN_FLOOR, TOWER_WIDTH, type GameState } from "../sim/types";
+import { MAX_FLOOR, MIN_FLOOR, type GameState } from "../sim/types";
 import { STRUCT, shade } from "./palette";
 import { buildTextures, type Textures } from "./textures";
 import {
@@ -42,8 +42,8 @@ interface FloorRec {
   root: Container; // tiles, slab, shafts (floorsC, below the night tint)
   top: Container; // labels, lit windows, heatmap, requests (aboveC)
   slab: Graphics; // visible only on built floors — empty air gets no slab
-  tiles: (Sprite | null)[];
-  lit: (Sprite | null)[];
+  rooms: Sprite[]; // room-span sprites anchored on this floor (growing pool)
+  roomLits: Sprite[]; // night-glow overlays, same indexing as rooms
   shaftG: Graphics;
   label: Text;
   labelLight: boolean | null; // dark labels by day, pale at night
@@ -226,7 +226,7 @@ export class Stage {
 
     const seen = new Set<number>();
     for (let n = first; n >= last; n--) {
-      const rec = this.floorRec(n, tex);
+      const rec = this.floorRec(n);
       this.updateFloor(rec, f, n, nf, tex);
       rec.root.visible = true;
       rec.top.visible = true;
@@ -371,7 +371,7 @@ export class Stage {
     this.soil.alpha = 1 - nf * 0.4;
   }
 
-  private floorRec(n: number, tex: Textures): FloorRec {
+  private floorRec(n: number): FloorRec {
     let rec = this.floorRecs.get(n);
     if (rec) return rec;
     const root = new Container();
@@ -386,20 +386,10 @@ export class Stage {
     slab.visible = false;
     root.addChild(slab);
 
-    const tiles: (Sprite | null)[] = new Array(TOWER_WIDTH).fill(null);
-    const lit: (Sprite | null)[] = new Array(TOWER_WIDTH).fill(null);
-    for (let c = 0; c < TOWER_WIDTH; c++) {
-      const t = new Sprite(tex.tiles.office); // texture fixed per-frame below
-      t.position.set(LABEL_W + c * CELL_W, 0);
-      t.visible = false;
-      root.addChild(t);
-      tiles[c] = t;
-      const l = new Sprite(tex.windowLit);
-      l.position.set(LABEL_W + c * CELL_W, 0);
-      l.visible = false;
-      top.addChild(l);
-      lit[c] = l;
-    }
+    // M16: rooms draw as continuous spans, one sprite per room anchored on
+    // this floor. Pools grow on demand in updateFloor.
+    const rooms: Sprite[] = [];
+    const roomLits: Sprite[] = [];
 
     const shaftG = new Graphics();
     root.addChild(shaftG);
@@ -429,7 +419,7 @@ export class Stage {
 
     this.floorsC.addChild(root);
     this.aboveC.addChild(top);
-    rec = { root, top, slab, tiles, lit, shaftG, label, labelLight: null, heatG, heatText, reqUp, reqDown, hash: "" };
+    rec = { root, top, slab, rooms, roomLits, shaftG, label, labelLight: null, heatG, heatText, reqUp, reqDown, hash: "" };
     this.floorRecs.set(n, rec);
     return rec;
   }
@@ -453,21 +443,45 @@ export class Stage {
     for (const u of state.units) {
       if (n >= u.bottom && n <= u.top) shaftSig += `${u.col}:${u.kind};`;
     }
-    const hash = cells.join(",") + "|" + shaftSig;
+    // M16: the room geometry belongs in the hash too — two adjacent 2×1 rooms
+    // and one wide room of the same kind must not share a rendering.
+    const rooms = state.rooms ?? [];
+    let roomSig = "";
+    for (const r of rooms) {
+      if (r.floor === n) roomSig += `${r.kind}@${r.col}:${r.w}x${r.h};`;
+    }
+    const hash = cells.join(",") + "|" + roomSig + "|" + shaftSig;
     if (hash !== rec.hash) {
       rec.hash = hash;
-      for (let c = 0; c < TOWER_WIDTH; c++) {
-        const id = cells[c];
-        const t = rec.tiles[c]!;
-        const l = rec.lit[c]!;
-        if (id) {
-          t.texture = tex.tiles[id] ?? tex.generic;
-          l.texture = tex.lit[id] ?? tex.genericLit;
-          t.visible = true;
-        } else {
-          t.visible = false;
+      let i = 0;
+      for (const r of rooms) {
+        if (r.floor !== n) continue;
+        let s = rec.rooms[i];
+        if (!s) {
+          s = new Sprite();
+          rec.root.addChild(s);
+          rec.rooms[i] = s;
         }
+        s.texture = tex.roomTile(r.kind, r.w, r.h);
+        s.position.set(LABEL_W + r.col * CELL_W, -(r.h - 1) * CELL_H);
+        s.visible = true;
+        i++;
       }
+      for (; i < rec.rooms.length; i++) rec.rooms[i]!.visible = false;
+      let li = 0;
+      for (const r of rooms) {
+        if (r.floor !== n) continue;
+        let s = rec.roomLits[li];
+        if (!s) {
+          s = new Sprite();
+          rec.top.addChild(s);
+          rec.roomLits[li] = s;
+        }
+        s.texture = tex.roomLit(r.kind, r.w, r.h);
+        s.position.set(LABEL_W + r.col * CELL_W, -(r.h - 1) * CELL_H);
+        li++;
+      }
+      for (; li < rec.roomLits.length; li++) rec.roomLits[li]!.visible = false;
       rec.shaftG.clear();
       for (const u of state.units) {
         if (n >= u.bottom && n <= u.top) {
@@ -481,11 +495,14 @@ export class Stage {
       }
     }
 
-    // Night-lit windows: deterministic per cell, drawn above the tint.
+    // Night-lit windows: one hash per room (anchor cell), so a room's lights
+    // are all on or all off together, drawn above the tint.
     const litOn = nf > 0.15;
-    for (let c = 0; c < TOWER_WIDTH; c++) {
-      const l = rec.lit[c]!;
-      const on = litOn && !!cells[c] && litHash(state.seed, n, c) % 100 < 55;
+    let li = 0;
+    for (const r of rooms) {
+      if (r.floor !== n) continue;
+      const l = rec.roomLits[li++]!;
+      const on = litOn && litHash(state.seed, n, r.col) % 100 < 55;
       l.visible = on;
       if (on) l.alpha = nf;
     }
