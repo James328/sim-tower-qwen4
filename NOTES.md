@@ -472,6 +472,8 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M14 "Weather & incidents": forecast + visuals, small incidents (done; fire later).
 - [x] M15 "Room footprints": multi-cell facility sizes (done).
 - [x] M16 "Room-span rendering": rooms draw as one continuous interior (done).
+- [x] M17 "Bespoke wide-room art": one hand-placed composition per multi-cell
+      footprint (done).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -740,11 +742,39 @@ continuous interior and its horizontal span reads as one shape).
   M15; blueprints are data-only. Suite 200/200, tsc clean; all README
   screenshots retaken on the new rendering.
 
+## M17 notes (bespoke wide-room art, 2026-12-13)
+
+M16's span renderer repeated each cell's furniture inside a room, which made
+every multi-cell footprint tile visibly (three chandeliers in a ballroom,
+three screens per storey in a cinema). M17 replaces that with one hand-placed
+composition per footprint.
+
+- **`src/render/roomart.ts`**: `ROOM_ART` keyed `kind:w×h` (e.g. `"cinema:3x2"`),
+  each entry a `SpanArt` — wall/floor overrides plus `b`/`d`/`lit` rect tables
+  in *span* pixel coordinates (y down; each storey's furniture base at
+  `bandY + 26`, bottom storey last). Small `cuts()`/`run()` generators build
+  repetitive runs (seat divisions, balusters, duct slats) instead of listing
+  them by hand.
+- **Coverage**: all ten non-1×1 footprints — the seven 2×1 (shop, fastfood,
+  condo, hotel, medical, parking, recycling), the 3×1 restaurant (bar left,
+  three tables right), and the two 3×2 landmarks: cinema is screen-upstairs /
+  seats-downstairs with posters and an exit sign on the mid band; ballroom is
+  a balcony upstairs and a hall downstairs with one chandelier per floor,
+  mirrored columns, parquet and a grand piano. Night passes glow per room.
+- **Lookup** (`textures.ts`): `roomTile`/`roomLit` check `ROOM_ART[key]`
+  first and bake `roomSpanCanvas`/`roomSpanLitCanvas` (chrome + one draw);
+  anything without an entry keeps the M16 per-cell repeat, so 1×1 rooms and
+  future footprints are unaffected. Cache keys and the colour-blind rebuild
+  are unchanged.
+- Verified headlessly: zoom-3 shots of all ten footprints + night passes for
+  the landmarks (`/tmp/opencode/skyrise-rooms/wide-sheet.png`), tsc clean,
+  suite 200/200, all README screenshots retaken.
+
 ## To-do
 
-- [ ] Next milestone candidates (after M16): CAD view, photo mode, room
-      catalog expansion, bespoke wide-room art — iso renderer prototype stays
-      deferred until explicitly asked.
+- [ ] Next milestone candidates (after M17): CAD view, photo mode, room
+      catalog expansion — iso renderer prototype stays deferred until
+      explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
