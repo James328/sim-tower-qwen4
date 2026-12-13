@@ -471,6 +471,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper (done).
 - [x] M14 "Weather & incidents": forecast + visuals, small incidents (done; fire later).
 - [x] M15 "Room footprints": multi-cell facility sizes (done).
+- [x] M16 "Room-span rendering": rooms draw as one continuous interior (done).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -707,11 +708,43 @@ added, glyph ◈).
   Headless check: all footprint kinds render, 3×2 ballroom ghost outline
   correct, no console errors.
 
+## M16 notes (room-span rendering, 2026-12-13)
+
+M15 made rooms wide in the sim but the stage still blitted the same 34×30
+tile per cell, and every tile carried its own border/trim/floor chrome — so a
+3×1 restaurant rendered as three self-bordered squares (the "square grid"
+look the user flagged against the SimTower reference, where one room is one
+continuous interior and its horizontal span reads as one shape).
+
+- **Render per room, not per cell**: `state.rooms` drives drawing. The stage
+  keeps a growing sprite pool per floor for rooms anchored there; a room's
+  sprite spans `w·CELL_W × h·CELL_H` at its anchor (root sits at
+  `worldY(r.floor)`, sprite offset `-(h-1)·CELL_H` upward).
+- **Room-span textures** (`textures.ts`): `roomCanvas(art, color, w, h)` draws
+  chrome once around the whole room (outline ring, top trim across the span,
+  a floor strip under *every* storey so furniture never floats) and repeats
+  the cell's furniture rects inside. Same for the night-glow overlay. Textures
+  are lazily baked per `id:w×h` combo (few combos exist) and live inside the
+  cached `Textures` object, so the colour-blind rebuild picks them up too.
+- **Night lights are per room now**: one `litHash(seed, floor, anchorCol)` per
+  room → the whole room's windows go on or off together, instead of a random
+  sprinkle per cell.
+- **Rebuild hash** includes a room signature (`kind@col:w×h` for rooms
+  anchored on the floor) on top of the cells hash — two adjacent 2×1 rooms and
+  one wide room of the same kind must not share a rendering.
+- Known compromise: furniture repeats per cell inside a span (cinema shows
+  three screens per storey, ballroom three chandeliers), matching the
+  reference's repeated table/car/seat settings rather than bespoke wide art.
+  Bespoke per-footprint art tables are a possible follow-up.
+- Untouched: hover ghost + selection outline were already footprint-aware in
+  M15; blueprints are data-only. Suite 200/200, tsc clean; all README
+  screenshots retaken on the new rendering.
+
 ## To-do
 
-- [ ] Next milestone candidates (after M15): CAD view, photo mode, room
-      catalog expansion — iso renderer prototype stays deferred until
-      explicitly asked.
+- [ ] Next milestone candidates (after M16): CAD view, photo mode, room
+      catalog expansion, bespoke wide-room art — iso renderer prototype stays
+      deferred until explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).

@@ -66,6 +66,54 @@ function litCanvas(art: TileArt): HTMLCanvasElement {
   return c;
 }
 
+// ---- room-span textures (M16) ------------------------------------------------
+
+// A room is drawn as ONE continuous interior across its whole footprint, not
+// as a row of self-bordered square tiles: chrome (outline, trim, floor) sits
+// only on the room's outer edge, and the cell's furniture repeats inside the
+// span with a floor strip under every storey. That is what makes a 3×1
+// restaurant read as one wide room instead of three separate ones.
+function roomChrome(ctx: Ctx, art: TileArt, color: string, w: number, h: number): void {
+  const W = w * CELL_W;
+  const H = h * CELL_H;
+  const wall = art.wall ?? shade(color, 0.82);
+  const floor = art.floor ?? shade(color, 0.6);
+  px(ctx, 0, 0, W, H, "#141b24"); // outline gap around the whole room
+  px(ctx, 1, 1, W - 2, H - 2, wall);
+  px(ctx, 1, 1, W - 2, 3, shade(wall, 1.22)); // top trim, once across the span
+  // Floor strip under every storey so furniture never floats mid-room; the
+  // bottom one doubles as the room's exterior floor edge.
+  for (let s = 0; s < h; s++) px(ctx, 1, H - s * CELL_H - 4, W - 2, 3, floor);
+}
+
+const drawRectsAt = (ctx: Ctx, rects: Rect[], dx: number, dy: number): void => {
+  for (const [x, y, w, h, c] of rects) px(ctx, dx + x, dy + y, w, h, c);
+};
+
+function roomCanvas(art: TileArt, color: string, w: number, h: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(w * CELL_W, h * CELL_H);
+  roomChrome(ctx, art, color, w, h);
+  for (let s = 0; s < h; s++) {
+    const y0 = (h - 1 - s) * CELL_H; // storey s, 0 = bottom; sprite rows grow down
+    for (let d = 0; d < w; d++) {
+      drawRectsAt(ctx, art.b, d * CELL_W, y0);
+      drawRectsAt(ctx, art.d, d * CELL_W, y0);
+    }
+  }
+  return c;
+}
+
+function roomLitCanvas(art: TileArt, w: number, h: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(w * CELL_W, h * CELL_H);
+  if (art.lit) {
+    for (let s = 0; s < h; s++) {
+      const y0 = (h - 1 - s) * CELL_H;
+      for (let d = 0; d < w; d++) drawRectsAt(ctx, art.lit, d * CELL_W, y0);
+    }
+  }
+  return c;
+}
+
 // ---- cars, agents, sky -----------------------------------------------------
 
 // Car with visible interior: doors open reveal a lit cabin with two passengers;
@@ -193,6 +241,9 @@ export interface Textures {
   lit: Record<string, Texture>; // per-facility night glow overlays
   generic: Texture; // fallback for ids without a bespoke tile
   genericLit: Texture;
+  // M16: room-span textures, built lazily per (id, w, h) footprint combo.
+  roomTile(id: string, w: number, h: number): Texture;
+  roomLit(id: string, w: number, h: number): Texture;
   carClosed: Texture;
   carOpen: Texture;
   carExpress: Texture;
@@ -233,6 +284,30 @@ export function buildTextures(): Textures {
   drawRects(gctx, GENERIC_ART.b);
   drawRects(gctx, GENERIC_ART.d);
 
+  // Room-span cache: the footprint combos are few (1x1, 2x1, 3x1, 3x2), so
+  // baking on first use is cheaper than pre-rendering every combination.
+  const roomTexCache = new Map<string, Texture>();
+  const roomLitCache = new Map<string, Texture>();
+  const roomTile = (id: string, w: number, h: number): Texture => {
+    const key = `${id}:${w}x${h}`;
+    let t = roomTexCache.get(key);
+    if (!t) {
+      const art = ART[id];
+      t = tex(art ? roomCanvas(art, facilityColor(id), w, h) : roomCanvas(GENERIC_ART, "#8a94a2", w, h));
+      roomTexCache.set(key, t);
+    }
+    return t;
+  };
+  const roomLit = (id: string, w: number, h: number): Texture => {
+    const key = `${id}:${w}x${h}`;
+    let t = roomLitCache.get(key);
+    if (!t) {
+      t = tex(roomLitCanvas(ART[id] ?? GENERIC_ART, w, h));
+      roomLitCache.set(key, t);
+    }
+    return t;
+  };
+
   const agents: Texture[] = [];
   for (const look of AGENT_LOOKS)
     for (let f = 0; f < 2; f++) agents.push(tex(agentTexture(look, f)));
@@ -245,6 +320,8 @@ export function buildTextures(): Textures {
     lit,
     generic: tex(gc),
     genericLit: windowLit,
+    roomTile,
+    roomLit,
     carClosed: tex(carTexture("#d8dee6", false)),
     carOpen: tex(carTexture("#d8dee6", true)),
     carExpress: tex(carTexture("#e8c156", false)),
