@@ -30,8 +30,13 @@ lives in your browser's `localStorage`.
 ### Elevators are the game
 
 Click any shaft to inspect it: car count, live traffic, per-floor stop
-customisation, and removal with a 30% refund. The wait-time heatmap (`H`)
-shows where the tower is choking.
+customisation, and removal with a 30% refund. From M10 each shaft also takes
+speed and car-size upgrades, controller tiers (relay → group → smart) that gate
+six dispatch modes — standard, morning/evening rush, lunch spread, zoned
+bands and destination — schedulable per part of the day, with standby floors
+for idle cars. Cars break down now and then; riders get dumped on the floor
+and you can rush-repair for cash. The wait-time heatmap (`H`) shows where the
+tower is choking.
 
 ![Elevator inspector](docs/screenshots/elevator-inspector.png)
 

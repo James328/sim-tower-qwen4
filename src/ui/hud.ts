@@ -12,9 +12,26 @@ import { parseBlueprint } from "../sim/blueprint";
 import { loadGallery, removeFromGallery } from "../sim/gallery";
 import { ACHIEVEMENTS } from "../sim/achievements";
 import { isSandbox } from "../sim/difficulty";
+import {
+  CAR_LEVELS,
+  CONTROLLER_COST,
+  CONTROLLER_ORDER,
+  MODE_LABEL,
+  SPEED_LEVELS,
+  carSizeUpgradeCost,
+  modeAllowed,
+  repairCost,
+  speedUpgradeCost,
+} from "../sim/elevators";
 import { setColorBlind, isColorBlind } from "../render/palette";
 import { dayOf } from "../sim/tenants";
-import { TICKS_PER_DAY, type GameState } from "../sim/types";
+import {
+  TICKS_PER_DAY,
+  type ControllerTier,
+  type DaySlot,
+  type DispatchMode,
+  type GameState,
+} from "../sim/types";
 import { facilityColor } from "../render/palette";
 import { refreshStats, toggleStats } from "./stats";
 
@@ -47,6 +64,13 @@ export interface HudCallbacks {
   onCars(id: number, delta: number): void;
   onToggleStop(id: number, floor: number): void;
   onRemoveElevator(id: number): void;
+  // M10 elevator upgrades & management:
+  onUpgradeSpeed(id: number): void;
+  onUpgradeCarSize(id: number): void;
+  onSetController(id: number, tier: ControllerTier): void;
+  onSetSchedule(id: number, slot: DaySlot, mode: DispatchMode): void;
+  onSetStandby(id: number, floor: number | null): void;
+  onRepairCars(id: number): void;
   onReduceMotion(on: boolean): void; // M7 accessibility
 }
 
@@ -771,7 +795,11 @@ export class Hud {
 
     // Only rebuild the DOM when something structural changes; traffic updates
     // in place so buttons keep focus.
-    const sig = `${u.id}|${u.carCount}|${u.customStops}|${u.stops.join(",")}|${u.bottom}|${u.top}`;
+    const broken = u.cars.filter((c) => (c.outFor ?? 0) > 0).length;
+    const sig =
+      `${u.id}|${u.carCount}|${u.customStops}|${u.stops.join(",")}|${u.bottom}|${u.top}` +
+      `|${u.speedLevel ?? 0}|${u.carLevel ?? 0}|${u.controller ?? "relay"}` +
+      `|${JSON.stringify(u.schedule ?? null)}|${u.standby ?? ""}|${broken}`;
     if (sig === this.inspectorSig) {
       if (this.trafficEl) this.trafficEl.textContent = trafficText(u);
       return;
@@ -803,6 +831,131 @@ export class Hud {
     inc.addEventListener("click", () => this.cb.onCars(u.id, +1));
     cars.append(dec, lbl, inc);
     body.appendChild(cars);
+
+    // M10: breakdown banner + rush repair.
+    if (broken > 0) {
+      const bd = document.createElement("div");
+      bd.className = "insp-row";
+      const warn = document.createElement("span");
+      warn.className = "grow";
+      warn.textContent = `${broken} car${broken > 1 ? "s" : ""} out of service`;
+      const fix = document.createElement("button");
+      const fee = repairCost(u) * broken;
+      fix.textContent = `Repair now ($${fee.toLocaleString()})`;
+      fix.addEventListener("click", () => this.cb.onRepairCars(u.id));
+      bd.append(warn, fix);
+      body.appendChild(bd);
+    }
+
+    // M10: speed / car-size upgrades.
+    const speedLvl = u.speedLevel ?? 0;
+    const speedRow = document.createElement("div");
+    speedRow.className = "insp-row";
+    const speedLbl = document.createElement("span");
+    speedLbl.className = "grow";
+    speedLbl.textContent = `Speed level ${speedLvl + 1}/${SPEED_LEVELS}`;
+    const speedBtn = document.createElement("button");
+    if (speedLvl >= SPEED_LEVELS - 1) {
+      speedBtn.textContent = "Max";
+      speedBtn.disabled = true;
+    } else {
+      const sc = speedUpgradeCost(u);
+      speedBtn.textContent = `Upgrade ($${sc.toLocaleString()})`;
+      speedBtn.addEventListener("click", () => this.cb.onUpgradeSpeed(u.id));
+    }
+    speedRow.append(speedLbl, speedBtn);
+    body.appendChild(speedRow);
+
+    const sizeLvl = u.carLevel ?? 0;
+    const sizeRow = document.createElement("div");
+    sizeRow.className = "insp-row";
+    const sizeLbl = document.createElement("span");
+    sizeLbl.className = "grow";
+    sizeLbl.textContent = `Car class ${sizeLvl + 1}/${CAR_LEVELS}`;
+    const sizeBtn = document.createElement("button");
+    if (sizeLvl >= CAR_LEVELS - 1) {
+      sizeBtn.textContent = "Max";
+      sizeBtn.disabled = true;
+    } else {
+      const cc = carSizeUpgradeCost(u);
+      sizeBtn.textContent = `Enlarge ($${cc.toLocaleString()})`;
+      sizeBtn.addEventListener("click", () => this.cb.onUpgradeCarSize(u.id));
+    }
+    sizeRow.append(sizeLbl, sizeBtn);
+    body.appendChild(sizeRow);
+
+    // M10: controller tier.
+    const ctrl = u.controller ?? "relay";
+    const ctrlRow = document.createElement("div");
+    ctrlRow.className = "insp-row";
+    const ctrlLbl = document.createElement("span");
+    ctrlLbl.className = "grow";
+    ctrlLbl.textContent = `Controller: ${ctrl}`;
+    ctrlRow.appendChild(ctrlLbl);
+    const nextTier = CONTROLLER_ORDER[CONTROLLER_ORDER.indexOf(ctrl) + 1] as ControllerTier | undefined;
+    if (nextTier) {
+      const cbtn = document.createElement("button");
+      cbtn.textContent = `${nextTier === "group" ? "Group" : "Smart"} ($${CONTROLLER_COST[nextTier].toLocaleString()})`;
+      cbtn.addEventListener("click", () => this.cb.onSetController(u.id, nextTier));
+      ctrlRow.appendChild(cbtn);
+    }
+    body.appendChild(ctrlRow);
+
+    // M10: dispatch schedule (mode per part of the day).
+    const schedTitle = document.createElement("div");
+    schedTitle.className = "dim";
+    schedTitle.style.fontSize = "12px";
+    schedTitle.textContent = "Dispatch by time of day:";
+    body.appendChild(schedTitle);
+    const slots: DaySlot[] = ["night", "morning", "afternoon", "evening"];
+    const slotNames: Record<DaySlot, string> = { night: "Night", morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
+    const modes: DispatchMode[] = ["standard", "morningRush", "eveningRush", "lunch", "zoned", "destination"];
+    for (const slot of slots) {
+      const row = document.createElement("div");
+      row.className = "insp-row";
+      const sl = document.createElement("span");
+      sl.className = "grow";
+      sl.textContent = slotNames[slot];
+      const sel = document.createElement("select");
+      sel.className = "sched-sel";
+      const cur = u.schedule?.[slot] ?? "standard";
+      for (const m of modes) {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = MODE_LABEL[m];
+        if (!modeAllowed(m, ctrl)) opt.disabled = true;
+        sel.appendChild(opt);
+      }
+      sel.value = cur;
+      sel.addEventListener("change", () => this.cb.onSetSchedule(u.id, slot, sel.value as DispatchMode));
+      row.append(sl, sel);
+      body.appendChild(row);
+    }
+
+    // M10: standby floor for idle cars.
+    const sbRow = document.createElement("div");
+    sbRow.className = "insp-row";
+    const sbLbl = document.createElement("span");
+    sbLbl.className = "grow";
+    sbLbl.textContent = "Idle cars park at";
+    const sbSel = document.createElement("select");
+    sbSel.className = "sched-sel";
+    const auto = document.createElement("option");
+    auto.value = "";
+    auto.textContent = "Auto (mode default)";
+    sbSel.appendChild(auto);
+    for (let f = u.bottom; f <= u.top; f++) {
+      const opt = document.createElement("option");
+      opt.value = String(f);
+      opt.textContent = `Floor ${f}`;
+      sbSel.appendChild(opt);
+    }
+    sbSel.value = u.standby != null ? String(u.standby) : "";
+    sbSel.addEventListener("change", () =>
+      this.cb.onSetStandby(u.id, sbSel.value === "" ? null : Number(sbSel.value)),
+    );
+    sbRow.append(sbLbl, sbSel);
+    body.appendChild(sbRow);
 
     const stopsTitle = document.createElement("div");
     stopsTitle.className = "dim";

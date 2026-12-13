@@ -72,7 +72,16 @@ export interface Car {
   dests: Record<number, number>; // passengers on board, by destination floor
   target: number | null; // floor the car is heading for
   dwell: number; // ticks of door-open time remaining; 0 = moving
+  outFor?: number; // M10: ticks out of service (breakdown); 0/undefined = running
 }
+
+// M10 dispatch modes. Relay controllers run standard + the rush modes; group
+// adds lunch/zoned; smart adds destination. A mode the controller can't run
+// falls back to standard at runtime (see elevators.ts activeMode).
+export type DispatchMode = "standard" | "morningRush" | "eveningRush" | "lunch" | "zoned" | "destination";
+export type ControllerTier = "relay" | "group" | "smart";
+export type DaySlot = "night" | "morning" | "afternoon" | "evening";
+export type ElevSchedule = Record<DaySlot, DispatchMode>;
 
 export interface ElevatorUnit {
   id: number;
@@ -86,6 +95,12 @@ export interface ElevatorUnit {
   customStops: boolean; // false = every floor in span is served
   invested: number; // cash put in (for refund on demolition)
   trafficEwma: number; // recent boarding activity (drives flow dots / stats)
+  // M10 upgrades (all optional; old saves default via ?? 0 / "relay"):
+  speedLevel?: number; // 0..SPEED_LEVELS-1, +35% speed per step
+  carLevel?: number; // 0..CAR_LEVELS-1, bigger cars per step
+  controller?: ControllerTier;
+  schedule?: ElevSchedule; // dispatch mode per part of the day
+  standby?: number | null; // floor an idle car parks at (overrides mode parking)
 }
 
 export interface FloorState {

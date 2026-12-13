@@ -6,9 +6,15 @@ import {
   demolish,
   placeElevator,
   removeElevator,
+  repairCars,
   setCars,
+  setController,
+  setScheduleMode,
+  setStandby,
   shaftAt,
   toggleStop,
+  upgradeCarSize,
+  upgradeSpeed,
 } from "./sim/tower";
 import { loadGame, saveGame } from "./sim/save";
 import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } from "./sim/blueprint";
@@ -164,6 +170,33 @@ const hud = new Hud({
     }
     selectedUnit = null;
     if (r.msg) hud.toast(r.msg, "info");
+  },
+  // M10 elevator management. Upgrades cost cash but aren't undoable (like
+  // build spend they only roll back via the construction undo snapshot if the
+  // op fails, which it can't here once cash is committed).
+  onUpgradeSpeed: (id) => {
+    const r = upgradeSpeed(state, id);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  onUpgradeCarSize: (id) => {
+    const r = upgradeCarSize(state, id);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  onSetController: (id, tier) => {
+    const r = setController(state, id, tier);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
+  },
+  onSetSchedule: (id, slot, mode) => {
+    const r = setScheduleMode(state, id, slot, mode);
+    if (!r.ok && r.msg) hud.toast(r.msg, "bad");
+  },
+  onSetStandby: (id, floor) => {
+    const r = setStandby(state, id, floor);
+    if (!r.ok && r.msg) hud.toast(r.msg, "bad");
+  },
+  onRepairCars: (id) => {
+    const r = repairCars(state, id);
+    hud.toast(r.ok ? r.msg! : r.msg!, r.ok ? "good" : "bad");
   },
   onReduceMotion: (on) => {
     reducedMotion = on;
