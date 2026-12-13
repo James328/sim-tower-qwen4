@@ -54,6 +54,17 @@ one-off fee. A new Maintenance Hub calms elevator breakdowns on nearby floors.
 
 ![Service coverage band](docs/screenshots/service-coverage.png)
 
+### Money, markets and leases
+
+Rent is a decision, not a constant: set Low / Standard / Premium rent for
+condos and offices — premium pays more but pulls move-ins slowly and chafes
+in a weak market. The market itself turns each 90-day quarter (Cooling →
+Booming, seeded per run), moving rent income and move-in pace. Watch lease
+satisfaction, borrow against tower value when you need capital (interest
+accrues daily), and keep cash for the quarterly property tax.
+
+![Finances panel: market, lease satisfaction, rent levels, loan and tax](docs/screenshots/finance.png)
+
 ### Scenarios and the daily challenge
 
 Four rescue scenarios with fixed seeds and objective checklists, plus a daily

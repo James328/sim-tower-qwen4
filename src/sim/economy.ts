@@ -2,9 +2,15 @@ import { def } from "./defs";
 import { BUST_UPKEEP_MULT, hasEffect } from "./effects";
 import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
+import {
+  loanInterestDue,
+  marketAt,
+  propertyTaxDue,
+  quarterOf,
+  rentIncomeMult,
+} from "./finance";
 import { DEMAND_PER_PERSON } from "./tenants";
-import { type GameState } from "./types";
-
+import { dayOf, type GameState } from "./types";
 // Daily money: rent, office income, hotel, tickets, upkeep. Called at each
 // day rollover; reflects the state as it stood during the day just ended.
 
@@ -16,12 +22,15 @@ export function applyDay(state: GameState): void {
   s.tickets = 0;
   s.upkeep = 0;
   s.elevatorUpkeep = 0;
+  s.interest = 0;
+  s.tax = 0;
   s.movedIn = 0; // dayTenants() fills these for the day that just rolled over
   s.movedOut = 0;
 
-  // Rent & office income: per-capita rates come from the facility defs.
-  s.rent = state.people.residents * (def("condo").rent ?? 0);
-  s.office = state.people.workers * (def("office").workerIncome ?? 0);
+  // Rent & office income: per-capita rates come from the facility defs,
+  // scaled by the rent level for that type and the quarterly market (M12).
+  s.rent = state.people.residents * (def("condo").rent ?? 0) * rentIncomeMult(state, "condo");
+  s.office = state.people.workers * (def("office").workerIncome ?? 0) * rentIncomeMult(state, "office");
   s.hotel = state.people.guests * (def("hotel").guestRate ?? 0);
 
   // Ticket revenue: each demand category serves min(demand, supply); revenue
@@ -78,6 +87,40 @@ export function applyDay(state: GameState): void {
   state.cash += income - upkeep - (s.green ?? 0);
   state.lifetime.earned += income;
   state.lifetime.served += servedTotal;
+
+  // M12: loan interest accrues daily on the outstanding balance.
+  const interest = loanInterestDue(state);
+  if (interest > 0) {
+    state.loan = (state.loan ?? 0) + interest;
+    state.cash -= interest;
+    s.interest = interest;
+  }
+
+  // M12: quarterly property tax, charged on the first day of each new
+  // quarter (day 91, 181, …) for the quarter that just ended.
+  const day = dayOf(state);
+  if (day > 1 && day % 90 === 1) {
+    const tax = propertyTaxDue(state);
+    if (tax > 0) {
+      state.cash -= tax;
+      s.tax = tax;
+      state.notices.push({
+        kind: "bad",
+        text: `Property tax for the quarter: $${tax.toLocaleString()}.`,
+      });
+    }
+  }
+  // M12: announce the new quarter's market when it turns over.
+  if (day > 1 && quarterOf(day) !== quarterOf(day - 1)) {
+    const m = marketAt(state.seed, day);
+    state.notices.push({
+      kind: m.state === "cooling" ? "bad" : m.state === "booming" ? "good" : "info",
+      text:
+        m.state === "steady"
+          ? `Q${m.quarter + 1} market: steady.`
+          : `Q${m.quarter + 1} market: ${m.label} — rent income ×${m.income}, move-ins ×${m.pull}.`,
+    });
+  }
 
   // Bankruptcy watch: 30 consecutive days in the red ends the run.
   if (state.cash < 0) {

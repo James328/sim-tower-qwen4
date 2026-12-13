@@ -125,6 +125,21 @@ button:disabled:hover { border-color: #35455a; }
 .stop-btn { padding: 2px 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 .stop-btn.on { background: #35566f; border-color: var(--accent); }
 
+/* M12 finances panel */
+.fin-row { display: flex; flex-direction: column; gap: 3px; font-size: 12px; margin-bottom: 8px; }
+.fin-head { display: flex; justify-content: space-between; gap: 8px; }
+.fin-head .dim { font-size: 11px; }
+.fin-bar { height: 6px; }
+.fin-seg { display: flex; gap: 4px; }
+.fin-seg button {
+  flex: 1; padding: 3px 0; font-size: 11px; border: 1px solid #3a4a5c;
+  border-radius: 4px; background: var(--panel-2); color: inherit;
+}
+.fin-seg button.active { background: var(--accent); color: #10161f; border-color: var(--accent); }
+.fin-btns { display: flex; gap: 6px; }
+.fin-btns button { flex: 1; padding: 3px 0; font-size: 12px; }
+.fin-note { color: var(--dim); font-size: 11px; line-height: 1.35; }
+
 /* ---- toasts ---- */
 #toasts {
   position: fixed; right: 14px; bottom: 14px; display: flex;

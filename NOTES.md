@@ -467,7 +467,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 ### Milestone shape (agreed order)
 - [x] M10 "Elevator depth": dispatch modes + car upgrades + breakdowns (done).
 - [x] M11 "Extras & services": per-room extras + coverage-range services (done).
-- [ ] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction.
+- [x] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction (done).
 - [ ] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper.
 - [ ] M14 "Weather & incidents": forecast + visuals, small incidents (fire later).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
@@ -533,6 +533,40 @@ What shipped, and the choices behind it:
 - Tests: `tests/m11.test.ts` (13 cases: radius band edges, population
   weighting, maintAt stacking, extras gating/caps, demolish cleanup, legacy
   save, determinism). Suite: 157/157.
+
+## M12 notes (money & tenants, 2026-12-13)
+
+New module `src/sim/finance.ts`; everything pure, all new state fields
+optional (`rentTier?`, `loan?`, `DayStats.interest?/tax?`), SAVE_VERSION
+stays 1, legacy saves load unchanged.
+
+- **Rent levels**: Low/Standard/Premium per rent-charging type (condo,
+  office) via `state.rentTier`. Tier = income ×0.8/1.0/1.3 and move-in pull
+  ×1.4/1.0/0.55. UI: Finances sidebar panel segmented buttons.
+- **Quarterly market**: 90-day quarters; state from a seed+quarter hash
+  (never the RNG stream), weighted cooling 25% / steady 40% / heating 25% /
+  booming 10%; Q1 always Steady. Market moves rent income (×0.9–1.18) and
+  move-in pull (×0.85–1.35); quarter turns announce via notice. Chosen over
+  an RNG-driven market so the schedule is inspectable and replay-stable.
+- **Tower value / loan / tax**: value = 0.75×(cell build costs + shaft
+  invested) + $4k/star. Single loan line: borrow $5k steps up to 50% of
+  value, 0.04%/day interest (compounds into the balance daily), repay as
+  cash allows. Property tax 1.25% of value on day 91/181/… with a notice;
+  feeds the existing bankruptDays counter (no new game-over rule).
+- **Lease satisfaction**: aggregate 0–100 (no per-tenant agents — that's
+  M13): services 18pts + needs 14pts + short waits 10pts − stress/4 −
+  rent-tier fit (premium −8, discounted +6, scaled by market weakness) +
+  market ±4. Gates move-ins (>45) and leaks residents below 38, on top of
+  the existing stress>70 exodus.
+- **UI**: Finances sidebar section (market + renewal day, lease bar, rent
+  tiers, tower value, borrow/repay, tax estimate); stats modal daily
+  breakdown gains loan-interest and property-tax rows (net includes them).
+- `dayOf` moved to types.ts (finance ↔ tenants would otherwise cycle);
+  tenants.ts re-exports it.
+- Tests: `tests/m12.test.ts` (15 cases: market determinism & boundaries,
+  tier income/pull, lease reactions & leak, value/headroom/interest/repay,
+  tax day + notices, legacy save, seeded determinism). Suite: 172/172;
+  balance tests untouched and green.
 
 ## To-do
 

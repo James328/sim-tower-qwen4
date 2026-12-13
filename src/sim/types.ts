@@ -5,6 +5,9 @@
 
 import type { Difficulty } from "./difficulty";
 
+// M12 rent levels (defined here so finance.ts and types.ts stay acyclic).
+export type RentTier = "discount" | "standard" | "premium";
+
 export const TICKS_PER_DAY = 48; // one tick = 30 game-minutes
 export const MIN_FLOOR = -9; // deepest basement
 export const MAX_FLOOR = 100; // highest above-ground floor
@@ -155,6 +158,8 @@ export interface DayStats {
   upkeep: number;
   elevatorUpkeep: number;
   green?: number; // M4: grid/water premium paid for the day (additive field)
+  interest?: number; // M12: loan interest accrued for the day
+  tax?: number; // M12: quarterly property tax paid on the day
   movedIn: number;
   movedOut: number;
 }
@@ -194,6 +199,12 @@ export interface DailyState {
   days: number;
 }
 
+// In-game day number (1-based). Lives here so sim modules can share it
+// without import cycles; tenants.ts re-exports it for existing callers.
+export function dayOf(state: { tick: number }): number {
+  return Math.floor(state.tick / TICKS_PER_DAY) + 1;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -227,6 +238,8 @@ export interface GameState {
   achievements: string[]; // ids of unlocked achievements (M7)
   scenario: ScenarioState | null; // active scenario run (M3; null = free build)
   daily: DailyState | null; // active daily challenge run (M3; null = free build)
+  rentTier?: { condo?: RentTier; office?: RentTier }; // M12 rent levels
+  loan?: number; // M12 outstanding loan balance (0/undefined = none)
   notices: Notice[]; // drained by the UI each frame
 }
 
