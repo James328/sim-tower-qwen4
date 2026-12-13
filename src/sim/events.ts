@@ -4,16 +4,20 @@ import { difficultyDef } from "./difficulty";
 import { computeGreen } from "./green";
 import { checkIncidents } from "./incidents";
 import { countCells, maxBuiltFloor } from "./tower";
+import { removeRoom, roomCells, roomList } from "./rooms";
 import { makeRng, nextChance, nextInt, nextRange } from "./rng";
 import { starReady } from "./progression";
 import { seasonOf } from "./seasons";
 import { dayOf } from "./tenants";
-import { TOWER_WIDTH, type GameState } from "./types";
+import { type GameState } from "./types";
 
 // Random events: VIP visits (they gate star advancement) and bomb threats.
 // Treasure hunts live in tower.build(). Everything rolls from the seeded RNG.
 
 export function checkDayEvents(state: GameState): void {
+  // Sandbox (eventMult 0) mutes the whole pool: bombs and VIPs already read
+  // the multiplier, but the M5 cooldown events fire on schedule alone.
+  if (difficultyDef(state).eventMult === 0) return;
   const day = dayOf(state);
   const rng = makeRng(state.rngS);
 
@@ -267,15 +271,19 @@ function resolveBomb(state: GameState, rng: ReturnType<typeof makeRng>): void {
     state.notices.push({ kind: "good", text: "Security defused the device. Crisis averted." });
     return;
   }
-  // Explosion: wipe the floor's cells; the shaft itself survives.
+  // Explosion: wipe every room touching the floor (M15: whole rooms, including
+  // multi-floor ones that span it); the shaft itself survives.
   const f = state.floors[b.floor];
   if (f) {
     let lost = 0;
-    for (let i = 0; i < TOWER_WIDTH; i++) {
-      if (f.cells[i]) {
-        lost += def(f.cells[i]!).cost;
-        f.cells[i] = null;
+    const doomed = roomList(state).filter((r) => r.floor <= b.floor && r.floor + r.h - 1 >= b.floor);
+    for (const r of doomed) {
+      lost += def(r.kind).cost;
+      for (const cell of roomCells(r)) {
+        const cf = state.floors[cell.floor];
+        if (cf) cf.cells[cell.col] = null;
       }
+      removeRoom(state, r.id);
     }
     state.notices.push({
       kind: "bad",

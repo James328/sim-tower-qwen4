@@ -12,8 +12,8 @@ lives in your browser's `localStorage`.
 
 ## The loop
 
-1. **Build** rooms on a 20-column grid, from offices and condos up to hotels,
-   cinemas and the 5★ Beacon landmark.
+1. **Build** rooms on a 20-column grid, from single-cell offices up to
+   two-story cinemas and the Sky Ballroom, and the 5★ Beacon landmark.
 2. **Plumb the tower** with standard and express elevator shafts, buy cars,
    customise stops — dispatch is a deterministic, traffic-aware scheduler.
 3. **Serve the tenants.** Residents, workers and visitors generate requests;
@@ -26,6 +26,15 @@ lives in your browser's `localStorage`.
    with everything unlocked and no events.
 
 ## Features
+
+### Rooms take space
+
+Not every facility fits in one cell. Offices stay 1×1, condos, shops, fast
+food joints and hotels take 2×1, restaurants stretch 3 wide, and the big
+anchors — the Cinema and the Sky Ballroom, the game's highest ticket — eat a
+3×2 block across two floors. Bigger rooms carry bigger caps and costs, the
+placement ghost shows the full footprint before you commit, and demolition
+clears the whole room at once.
 
 ### Elevators are the game
 

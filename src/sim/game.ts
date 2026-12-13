@@ -8,6 +8,7 @@ import { checkDayEvents } from "./events";
 import { recordDay } from "./history";
 import { checkGoals } from "./goals";
 import { checkWin } from "./progression";
+import { synthesizeRooms } from "./rooms";
 import { checkScenario, scenarioById } from "./scenarios";
 import { dayOf, dayTenants, updateTenants } from "./tenants";
 import {
@@ -34,6 +35,8 @@ export function newGame(seed: number, difficulty: Difficulty = DEFAULT_DIFFICULT
     floors: {},
     units: [],
     nextUnitId: 1,
+    rooms: [], // M15: room registry (footprint-aware build/demolish)
+    nextRoomId: 1,
     requests: {},
     avgWaitEwma: 0,
     waitByFloor: {},
@@ -66,6 +69,7 @@ export function startScenario(id: string): GameState | null {
   if (!def) return null;
   const s = newGame(def.seed, def.difficulty);
   def.setup(s);
+  synthesizeRooms(s); // scenario maps are written cell-by-cell; roomise them
   s.scenario = { id: def.id, done: [] };
   s.notices.push({ kind: "info", text: `Scenario — ${def.name}: ${def.tagline}` });
   return s;
@@ -75,6 +79,7 @@ export function startScenario(id: string): GameState | null {
 export function startDaily(date: string): GameState {
   const s = newGame(dailySeed(date), "normal");
   generateDailyTower(s);
+  synthesizeRooms(s); // the generator writes cells; roomise them
   s.daily = { date, days: DAILY_DAYS };
   s.notices.push({
     kind: "info",

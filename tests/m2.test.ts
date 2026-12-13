@@ -171,19 +171,19 @@ describe("complaints", () => {
     const s = buildTenantedTower();
     s.cash = 500_000;
     s.stars = 3; // cinema/recycling are star-locked; simulate a late tower
-    // Amenities for every demand category, so nothing lags.
-    build(s, 4, 0, "fastfood");
-    build(s, 4, 1, "shop");
-    build(s, 4, 2, "cinema");
-    build(s, 4, 3, "medical");
+    // Amenities for every demand category, so nothing lags. (M15: wide
+    // footprints — spaced so nothing collides.)
+    build(s, 4, 0, "fastfood"); // 2x1: cols 0-1
+    build(s, 4, 2, "shop"); // 2x1: cols 2-3
+    build(s, 4, 4, "cinema"); // 3x2: cols 4-6, floors 4-5
+    build(s, 4, 8, "medical"); // 2x1: cols 8-9
     build(s, -1, 0, "cleaning");
-    build(s, -1, 1, "recycling");
-    build(s, -1, 2, "parking");
-    build(s, -1, 3, "security");
-    build(s, -1, 4, "cleaning");
-    build(s, -1, 5, "cleaning");
-    build(s, -1, 6, "cleaning");
-    build(s, -1, 7, "security");
+    build(s, -1, 2, "recycling"); // 2x1: cols 2-3
+    build(s, -1, 4, "parking"); // 2x1: cols 4-5
+    build(s, -1, 6, "security");
+    build(s, -1, 8, "cleaning");
+    build(s, -1, 10, "cleaning");
+    build(s, -1, 12, "security");
     advanceDays(s, 20);
     expect(s.people.residents).toBeGreaterThan(0);
     const all = computeComplaints(s);

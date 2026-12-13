@@ -22,10 +22,10 @@ describe("economy", () => {
   });
 
   it("earns tickets capped by demand", () => {
-    build(s, 1, 0, "fastfood"); // cap 100, ticket 1.8
-    s.people.residents = 200; // food demand = 200*0.9 = 180 > 100 cap
+    build(s, 1, 0, "fastfood"); // 2x1, cap 180, ticket 1.8
+    s.people.residents = 400; // food demand = 400*0.9 = 360 > 180 cap
     applyDay(s);
-    expect(s.dayStats.tickets).toBeCloseTo(100 * 1.8, 6);
+    expect(s.dayStats.tickets).toBeCloseTo(180 * 1.8, 6);
   });
 
   it("counts cell upkeep and per-car elevator upkeep", () => {

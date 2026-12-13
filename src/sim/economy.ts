@@ -10,6 +10,7 @@ import {
   rentIncomeMult,
 } from "./finance";
 import { DEMAND_PER_PERSON } from "./tenants";
+import { roomList, roomScale } from "./rooms";
 import { maybeAddReview } from "./paper";
 import { dayOf, type GameState } from "./types";
 // Daily money: rent, office income, hotel, tickets, upkeep. Called at each
@@ -40,15 +41,14 @@ export function applyDay(state: GameState): void {
   let servedTotal = 0;
   const base = state.people.residents + state.people.workers;
   const supplyByKind: Record<string, { cap: number; ticketWeighted: number }> = {};
-  for (const key of Object.keys(state.floors)) {
-    for (const id of state.floors[Number(key)].cells) {
-      if (!id) continue;
-      const d = def(id);
-      if (!d.demand || !d.demandCap || !d.ticket) continue;
-      const slot = (supplyByKind[d.demand] ??= { cap: 0, ticketWeighted: 0 });
-      slot.cap += d.demandCap;
-      slot.ticketWeighted += d.ticket * d.demandCap;
-    }
+  // M15: per room, not per cell.
+  for (const r of roomList(state)) {
+    const d = def(r.kind);
+    if (!d.demand || !d.demandCap || !d.ticket) continue;
+    const cap = d.demandCap * roomScale(r);
+    const slot = (supplyByKind[d.demand] ??= { cap: 0, ticketWeighted: 0 });
+    slot.cap += cap;
+    slot.ticketWeighted += d.ticket * cap;
   }
   const demandMult = difficultyDef(state).demandMult;
   for (const kind of Object.keys(supplyByKind)) {
@@ -61,14 +61,9 @@ export function applyDay(state: GameState): void {
   }
   s.tickets = tickets;
 
-  // Upkeep: per cell, plus per elevator car.
+  // Upkeep: per room, plus per elevator car.
   let upkeep = 0;
-  for (const key of Object.keys(state.floors)) {
-    for (const id of state.floors[Number(key)].cells) {
-      if (!id) continue;
-      upkeep += def(id).upkeep;
-    }
-  }
+  for (const r of roomList(state)) upkeep += def(r.kind).upkeep * roomScale(r);
   let elevUpkeep = 0;
   for (const u of state.units) {
     const d = def(u.kind === "standard" ? "elevator" : "express");

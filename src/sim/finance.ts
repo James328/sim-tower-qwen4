@@ -1,4 +1,5 @@
 import { def } from "./defs";
+import { roomList, roomScale } from "./rooms";
 import { dayOf } from "./types";
 import type { GameState, RentTier } from "./types";
 
@@ -83,15 +84,12 @@ export const LOAN_STEP = 5000; // UI borrow step
 export const TAX_RATE = 0.0125; // quarterly property tax, fraction of tower value
 
 // What the tower is worth on the market: three-quarters of what went into it
-// (cells at build cost, elevator shafts at their invested amount) plus a
+// (rooms at build cost, elevator shafts at their invested amount) plus a
 // prestige premium per star.
 export function towerValue(state: GameState): number {
   let v = 0;
-  for (const key of Object.keys(state.floors)) {
-    for (const id of state.floors[Number(key)].cells) {
-      if (id) v += def(id).cost * 0.75;
-    }
-  }
+  // M15: rooms, not cells — a 2x1 condo is one build cost, not two.
+  for (const r of roomList(state)) v += def(r.kind).cost * 0.75 * roomScale(r);
   for (const u of state.units) v += u.invested * 0.75;
   v += state.stars * 4000;
   return Math.round(v);

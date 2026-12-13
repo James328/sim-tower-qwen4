@@ -32,6 +32,9 @@ export interface DragPreview {
 export interface ViewOptions {
   hover: HoverInfo | null;
   hoverValid: boolean;
+  // M15: footprint of the hovered facility tool (anchor = hover cell, room
+  // grows right and up). Null for non-facility tools: single-cell outline.
+  hoverSize: { w: number; h: number } | null;
   drag: DragPreview | null;
   selectedUnit: number | null;
   alpha: number; // sub-tick interpolation 0..1 for car positions

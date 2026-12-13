@@ -1,4 +1,4 @@
-import type { ElevatorUnit, GameState } from "./types";
+import type { ElevatorUnit, GameState, RoomRec } from "./types";
 
 // M7 construction undo. Simulation time cannot be rewound, so undo only
 // covers build actions: a snapshot of the build-related slice of GameState
@@ -14,6 +14,8 @@ export interface BuildSnapshot {
   nextUnitId: number;
   floors: [number, (string | null)[]][];
   units: ElevatorUnit[];
+  rooms: RoomRec[]; // M15: the room registry goes with the floors
+  nextRoomId: number;
 }
 
 export function takeBuildSnapshot(s: GameState): BuildSnapshot {
@@ -28,6 +30,8 @@ export function takeBuildSnapshot(s: GameState): BuildSnapshot {
       .sort((a, b) => a - b)
       .map((f) => [f, [...s.floors[f]!.cells]] as [number, (string | null)[]]),
     units: structuredClone(s.units),
+    rooms: structuredClone(s.rooms ?? []),
+    nextRoomId: s.nextRoomId ?? 1,
   };
 }
 
@@ -42,6 +46,8 @@ export function restoreBuildSnapshot(s: GameState, snap: BuildSnapshot): void {
     s.floors[floor] = { cells: [...cells] };
   }
   s.units = structuredClone(snap.units);
+  s.rooms = structuredClone(snap.rooms);
+  s.nextRoomId = snap.nextRoomId;
 }
 
 // Bounded LIFO of build snapshots (newest last).

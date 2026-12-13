@@ -6,6 +6,7 @@ import { capMultAt, extraEffects } from "./extras";
 import { leaseSatOf, rentPullMult } from "./finance";
 import { footfallMult, seasonOf } from "./seasons";
 import { incidentStressTerm } from "./incidents";
+import { roomList, roomScale } from "./rooms";
 import { weatherFootfallMult, weatherStressTerm } from "./weather";
 import { dayOf, type GameState } from "./types";
 
@@ -33,31 +34,26 @@ export function computeAllocation(state: GameState): Allocation {
   let workCap = 0;
   let guestCap = 0;
 
-  for (const key of Object.keys(state.floors)) {
-    const n = Number(key);
-    const floor = state.floors[n];
-    let rc = 0;
-    let wc = 0;
-    let fc = 0;
-    for (const id of floor.cells) {
-      if (!id) continue;
-      const d = def(id);
-      if (d.capResidents) {
-        rc += d.capResidents;
-        resCap += d.capResidents;
-      }
-      if (d.capWorkers) {
-        wc += d.capWorkers;
-        workCap += d.capWorkers;
-      }
-      if (d.capGuests) guestCap += d.capGuests;
-      if (d.demandCap && (d.demand === "food" || d.demand === "shopping" || d.demand === "recreation")) {
-        fc += d.demandCap;
-      }
+  // M15: counted per room, credited to the room's anchor floor. roomScale
+  // keeps legacy 1x1 rooms of wide facilities at their old per-cell values.
+  for (const r of roomList(state)) {
+    const d = def(r.kind);
+    const sc = roomScale(r);
+    const n = r.floor;
+    if (d.capResidents) {
+      const v = d.capResidents * sc;
+      floorRes[n] = (floorRes[n] ?? 0) + v;
+      resCap += v;
     }
-    if (rc > 0) floorRes[n] = rc;
-    if (wc > 0) floorWork[n] = wc;
-    if (fc > 0) facilityFloors.push({ floor: n, cap: fc });
+    if (d.capWorkers) {
+      const v = d.capWorkers * sc;
+      floorWork[n] = (floorWork[n] ?? 0) + v;
+      workCap += v;
+    }
+    if (d.capGuests) guestCap += d.capGuests * sc;
+    if (d.demandCap && (d.demand === "food" || d.demand === "shopping" || d.demand === "recreation")) {
+      facilityFloors.push({ floor: n, cap: d.demandCap * sc });
+    }
   }
 
   // Allocate the actual population across floors proportionally to capacity.
@@ -118,23 +114,20 @@ export function computeDemand(state: GameState): DemandReport {
       if (id === "escalator") escalatorsByFloor[n] = (escalatorsByFloor[n] ?? 0) + 1;
     }
   }
-  for (const key of Object.keys(state.floors)) {
-    const n = Number(key);
+  // M15: supply is counted per room; extras apply at the room's anchor cell.
+  for (const r of roomList(state)) {
+    const d = def(r.kind);
+    if (!d.demand || !d.demandCap) continue;
+    const n = r.floor;
     const boost =
       1 +
       0.25 *
         ((escalatorsByFloor[n] ?? 0) +
           (escalatorsByFloor[n - 1] ?? 0) +
           (escalatorsByFloor[n + 1] ?? 0));
-    for (let col = 0; col < state.floors[n].cells.length; col++) {
-      const id = state.floors[n].cells[col];
-      if (!id) continue;
-      const d = def(id);
-      if (!d.demand || !d.demandCap) continue;
-      // M11: per-room extras (coffee machines, customer restrooms) raise caps.
-      const cap = d.demandCap * capMultAt(state, n, col);
-      supply[d.demand] = (supply[d.demand] ?? 0) + cap * (d.demand === "food" || d.demand === "shopping" ? boost : 1);
-    }
+    // M11: per-room extras (coffee machines, customer restrooms) raise caps.
+    const cap = d.demandCap * roomScale(r) * capMultAt(state, n, r.col);
+    supply[d.demand] = (supply[d.demand] ?? 0) + cap * (d.demand === "food" || d.demand === "shopping" ? boost : 1);
   }
 
   const demandMult = difficultyDef(state).demandMult;
@@ -159,15 +152,12 @@ export function computeDemand(state: GameState): DemandReport {
   const totalPop = Object.values(alloc.popByFloor).reduce((s, p) => s + p, 0);
   let globalRelief = 0;
   const localByFloor: { floor: number; relief: number; radius: number }[] = [];
-  for (const key of Object.keys(state.floors)) {
-    const n = Number(key);
-    for (const id of state.floors[n].cells) {
-      if (!id) continue;
-      const d = def(id);
-      if (!d.relief) continue;
-      if (d.radius) localByFloor.push({ floor: n, relief: d.relief, radius: d.radius });
-      else globalRelief += d.relief;
-    }
+  for (const r of roomList(state)) {
+    const d = def(r.kind);
+    if (!d.relief) continue;
+    const sc = roomScale(r);
+    if (d.radius) localByFloor.push({ floor: r.floor, relief: d.relief * sc, radius: d.radius });
+    else globalRelief += d.relief * sc;
   }
   const reliefNeed = state.people.residents * 0.4 + state.people.guests * 0.25 + state.people.visitors * 0.08;
   const coverageByFloor: DemandReport["coverageByFloor"] = {};

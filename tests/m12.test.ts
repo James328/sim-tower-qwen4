@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advance, advanceDays, newGame } from "../src/sim/game";
-import { build } from "../src/sim/tower";
+import { build, demolish } from "../src/sim/tower";
 import { dayOf } from "../src/sim/tenants";
 import {
   LOAN_RATE,
@@ -32,12 +32,12 @@ function tower(floors: number): GameState {
   build(s, 0, 0, "lobby");
   // A little food/shopping spine so demandMet stays above the move-in gate —
   // an amenity-less tower reads demandMet 0 and no one moves in.
-  build(s, 0, 2, "fastfood");
-  build(s, 0, 3, "shop");
+  build(s, 0, 2, "fastfood"); // 2x1: cols 2-3
+  build(s, 0, 4, "shop"); // 2x1: cols 4-5
   for (let f = 1; f <= floors; f++) {
     s.floors[f] = { cells: new Array(20).fill(null) };
-    build(s, f, 0, "condo");
-    build(s, f, 1, "office");
+    build(s, f, 0, "condo"); // 2x1: cols 0-1
+    build(s, f, 2, "office");
   }
   return s;
 }
@@ -129,10 +129,8 @@ describe("lease satisfaction", () => {
     // top chafes. That combination must push lease satisfaction under the
     // move-out line.
     const s = tower(2);
-    for (const key of Object.keys(s.floors)) {
-      const fl = s.floors[Number(key)];
-      fl.cells = fl.cells.map((c) => (c === "fastfood" || c === "shop" ? null : c));
-    }
+    demolish(s, 0, 2); // fastfood (cols 2-3)
+    demolish(s, 0, 4); // shop (cols 4-5)
     s.people.residents = 1000;
     s.avgWaitEwma = 30;
     setRentTier(s, "condo", "premium");

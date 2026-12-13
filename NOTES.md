@@ -470,6 +470,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M12 "Money & tenants": rent levels, markets, loans/tax, lease satisfaction (done).
 - [x] M13 "Life & news": needs-lite agents, person inspector, review feed, weekly paper (done).
 - [x] M14 "Weather & incidents": forecast + visuals, small incidents (done; fire later).
+- [x] M15 "Room footprints": multi-cell facility sizes (done).
 - Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -646,9 +647,69 @@ Two new pure modules, both optional state so legacy saves load
   toasts, rain renders on stage, paper shows the outlook line, no console
   errors.
 
+## M15 notes (room footprints, 2026-12-13)
+
+Rooms now occupy w×h cells instead of every facility being a single cell.
+Data model: `cells` stay as occupancy (the kind id sits in every covered
+cell, so all per-cell consumers keep working), and a new room registry
+`state.rooms: RoomRec[]` ({id, kind, floor, col, w, h}, anchor = bottom-left)
+becomes the source for room-level stats — caps, income, upkeep, demand,
+relief, tower value. `roomScale(r) = (w·h)/(footW·footH)` prorates defs, so
+legacy 1×1 rooms (`synthesizeRooms()`, one room per occupied cell) reproduce
+the old per-cell values exactly. SAVE_VERSION stays 1; scenario setups, daily
+tower generation and blueprint apply all call `synthesizeRooms()` after
+writing cells directly. `countCells()` now counts rooms; bomb explosions wipe
+whole intersecting rooms; elevator shafts, escalators and maintenance hubs
+stay column/cell-based (their defs are 1×1 or shaft-shaped).
+
+Approved footprint/balance table (user: "Ship this table as proposed"):
+
+| Facility | Size | Cost | Upkeep | Cap |
+| --- | --- | --- | --- | --- |
+| Office | 1×1 | 900 | 26 | — |
+| Condo | 2×1 | 1,900 | 40 | 12 residents |
+| Shop | 2×1 | 2,200 | 54 | 130 |
+| Fast Food | 2×1 | 1,900 | 50 | 180 |
+| Restaurant | 3×1 | 3,000 | 62 | 60 |
+| Hotel | 2×1 | 4,200 | 95 | 18 guests |
+| Cinema | 3×2 | 9,000 | 120 | 260 |
+| Sky Ballroom (new) | 3×2 | 12,000 | 140 | 300, ticket 6.0, 4★ |
+| Medical Center | 2×1 | 4,800 | 100 | 200 |
+| Parking | 2×1 | 2,800 | 60 | 350 |
+| Recycling Center | 2×1 | 3,000 | 66 | 200 |
+
+Per-cell things (energyUse/energyGen/water) and the cell-based counts stay
+as they were; the ballroom is the only new facility (palette + sprite art
+added, glyph ◈).
+
+- **Pre-existing bug found & fixed**: the visitor-trip guard loop in
+  `generateRequests` (src/sim/elevators.ts) never decremented `left`, so it
+  always ran `count + floors.length` iterations. M15's per-room
+  `facilityFloors` doubled the excess and lobby→facility trip generation
+  ballooned (frustration 4769 vs 522 by day 60 in the balance test). One-line
+  fix: `left--` in the visitor loop, matching the res loop. This is the
+  intended semantics — the guard is only a runaway safeguard.
+- **Sandbox event gate**: `checkDayEvents` now early-returns when
+  `difficultyDef(state).eventMult === 0` (sandbox), muting the whole
+  city-event pool; the M5 cooldown events previously ignored eventMult and
+  fired on schedule alone. Incidents are muted in sandbox too (consistent
+  with the "no random events" blurb); the m14 test tower moved to "normal"
+  difficulty accordingly.
+- Tests: scenario plans in m3-balance re-columned so 2×1/3×1 builds don't
+  overlap (the greedy `playScenario` queue blocks forever on a failed op, so
+  overlapping placements silently stalled plans); m13/m12 "bad tower" setups
+  now demolish rooms instead of clearing cells directly (direct cell clearing
+  left the registry stale and kept satisfaction high). Suite: 200/200, tsc
+  clean, vite build clean.
+- Renderer: stage draws per-cell tiles (covered cells carry the kind, so
+  footprints render for free); the hover ghost and selection outline are
+  footprint-aware (`hoverSize` in ViewOptions; `roomAt` for the selection).
+  Headless check: all footprint kinds render, 3×2 ballroom ghost outline
+  correct, no console errors.
+
 ## To-do
 
-- [ ] Next milestone candidates (after M14): CAD view, photo mode, room
+- [ ] Next milestone candidates (after M15): CAD view, photo mode, room
       catalog expansion — iso renderer prototype stays deferred until
       explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).

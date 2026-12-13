@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advanceDays, newGame } from "../src/sim/game";
-import { build } from "../src/sim/tower";
+import { build, demolish } from "../src/sim/tower";
 import { dayOf } from "../src/sim/tenants";
 import { leaseSatOf, setRentTier } from "../src/sim/finance";
 import {
@@ -24,12 +24,12 @@ function tower(floors: number): GameState {
   s.cash = 500_000;
   s.stars = 5;
   build(s, 0, 0, "lobby");
-  build(s, 0, 2, "fastfood");
-  build(s, 0, 3, "shop");
+  build(s, 0, 2, "fastfood"); // 2x1: cols 2-3
+  build(s, 0, 4, "shop"); // 2x1: cols 4-5
   for (let f = 1; f <= floors; f++) {
     s.floors[f] = { cells: new Array(20).fill(null) };
-    build(s, f, 0, "condo");
-    build(s, f, 1, "office");
+    build(s, f, 0, "condo"); // 2x1: cols 0-1
+    build(s, f, 2, "office");
   }
   return s;
 }
@@ -120,10 +120,8 @@ describe("the letters feed", () => {
     expect(Math.min(...goodStars)).toBeGreaterThanOrEqual(3);
 
     const bad = tower(2);
-    for (const key of Object.keys(bad.floors)) {
-      const fl = bad.floors[Number(key)];
-      fl.cells = fl.cells.map((c) => (c === "fastfood" || c === "shop" ? null : c));
-    }
+    demolish(bad, 0, 2); // fastfood (cols 2-3)
+    demolish(bad, 0, 4); // shop (cols 4-5)
     bad.people.residents = 300;
     bad.avgWaitEwma = 30;
     setRentTier(bad, "condo", "premium");
