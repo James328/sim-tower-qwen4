@@ -483,6 +483,8 @@ window.addEventListener("keydown", (e) => {
     hud.toggleHeatmap();
   } else if (e.key === "v" || e.key === "V") {
     hud.toggleEvalOverlay();
+  } else if (e.key === "i" || e.key === "I") {
+    hud.toggleIso();
   } else if (e.key === "z" || e.key === "Z") {
     undoBuild();
   } else if (e.key === "Escape") {
@@ -578,6 +580,7 @@ function frame(now: number): void {
         showRequests: true,
         heatmap: hud.heatmap,
         evalOverlay: hud.evalOverlay,
+        iso: hud.iso,
         coverage,
         selectedCell,
       },

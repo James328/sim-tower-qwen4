@@ -464,6 +464,12 @@ The user adopted this list as the session goal, with one hard stop:
 **do NOT start the 3D isometric renderer** (or any 3D work) until explicitly
 asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 
+**Hard stop lifted 2026-12-14**: the user explicitly asked for the iso version
+("lets create a new branch in case we need to roll back and start on the 3d
+isometric version"). Work happens on `milestone/m20-isometric` branched off
+`main` at `ae23229`; `main` stays untouched as the rollback point — if the iso
+direction fails, discard the branch and `main` is still the 2D build.
+
 ### Milestone shape (agreed order)
 - [x] M10 "Elevator depth": dispatch modes + car upgrades + breakdowns (done).
 - [x] M11 "Extras & services": per-room extras + coverage-range services (done).
@@ -477,7 +483,8 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M18 "Room catalog expansion": four new room kinds on existing demand
       kinds (done).
 - [x] M19 "Eval overlay": colour every room by tenant satisfaction (done).
-- Later: CAD view, photo mode — iso renderer prototype deferred until asked.
+- [x] M20 "Iso view mode": isometric prototype renderer as a view toggle (done).
+- Later: CAD view, photo mode; iso interaction pass (pick/build, slice/explode).
 
 ## M10 notes (elevator depth, 2026-12-13)
 
@@ -836,10 +843,44 @@ GameState and nothing writes it.
   terms); shots in `/tmp/opencode/skyrise-rooms/m19/` (tower tint, heat+eval
   stacked legends, zoom, inspector card).
 
+## M20 notes (iso view mode, 2026-12-14)
+
+First slice of the isometric renderer, view-only on purpose:
+
+- **Pure maths module** `src/render/isoproj.ts`: 2:1 diamond axes (EX per
+  column down-right, EZ per depth down-left), ISO_FH per floor, plus `isoTop`,
+  `isoBox` (top + two side quads) and `isoGround`. No Pixi import, so the
+  projection is unit-testable: `tests/isoproj.test.ts` (8 tests) checks
+  linearity, diamond convexity, face relations and flush stacking (the upper
+  box's base diamond equals the lower box's lid — that is what makes stacks
+  read as solid).
+- **Stage**: `ViewOptions.iso` plus a screen-space `isoC` layer that swaps out
+  the whole 2D world while on (same camera contract: screen =
+  (world − scrollY) × zoom). One box per grid cell, so each built floor reads
+  as a continuous band like the 2D spans: rooms in facility hue, shaft columns
+  in shaft colour, empty cells in slab tone. Because the tower is one cell
+  deep, the cross-section face (the quad the 2D view shows) is the lit one;
+  the other side quad is the thin end-cap plane that only shows on the last
+  column. Getting that assignment backwards made the first shot look like a
+  dark ribbon with recessed rooms.
+- **Painter order** (settled empirically + by occlusion argument): column-major,
+  floors bottom-to-top within a column. The only on-screen overlaps are
+  neighbours one column apart and ≤2 floors apart, and in every such pair the
+  higher column is nearer the camera, so left-to-right columns is correct.
+  Floor-major (the first guess) paints farther boxes over nearer ones.
+- **UI**: "Iso" toolbar button + I key, mirroring Heat/Eval toggles; legends
+  for Heat/Eval are suppressed while iso is on (they describe 2D pixels).
+- **Scope kept small**: picking, building and cars in iso are deferred to the
+  interaction milestone; floor-slice/explode views come after that.
+- Verified: tsc clean, suite 223/223 (8 new projection tests); shots in
+  `/tmp/opencode/skyrise-rooms/m20/` (tower, zoom, base, and back-to-2D to
+  prove the 2D containers survive the swap).
+
 ## To-do
 
-- [ ] Next milestone candidates (after M19): CAD view, photo mode — iso
-      renderer prototype stays deferred until explicitly asked.
+- [ ] Next milestone candidates (after M20): iso interaction pass (click-pick
+      rooms and build in iso, elevator cars), then floor-slice/explode views;
+      CAD view and photo mode remain open.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).

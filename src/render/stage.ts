@@ -14,9 +14,10 @@ import { roomEval } from "../sim/eval";
 import { roomAt } from "../sim/rooms";
 import { computeDemand, type DemandReport } from "../sim/tenants";
 import { weatherOf } from "../sim/weather";
-import { MAX_FLOOR, MIN_FLOOR, type GameState } from "../sim/types";
-import { STRUCT, shade } from "./palette";
+import { MAX_FLOOR, MIN_FLOOR, TOWER_WIDTH, type GameState } from "../sim/types";
+import { STRUCT, facilityColor, shade } from "./palette";
 import { buildTextures, type Textures } from "./textures";
+import { isoBox, isoGround, type Pt } from "./isoproj";
 import {
   CELL_H,
   CELL_W,
@@ -59,6 +60,14 @@ interface FloorRec {
 }
 
 const hex = (s: string): number => parseInt(s.slice(1), 16);
+
+// Flat-shaded polygon: moveTo the first corner, lineTo the rest, close+fill.
+function fillPoly(g: Graphics, pts: Pt[], color: number, alpha = 1): void {
+  g.moveTo(pts[0]!.x, pts[0]!.y);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]!.x, pts[i]!.y);
+  g.closePath();
+  g.fill({ color, alpha });
+}
 
 const shadeNum = (color: number, factor: number): number =>
   parseInt(shade(`#${color.toString(16).padStart(6, "0")}`, factor).slice(1), 16);
@@ -116,6 +125,10 @@ export class Stage {
   private carsC = new Container();
   private agentsC = new Container();
   private overlayC = new Container();
+  // M20 iso prototype: screen-space layer drawn instead of the 2D world when
+  // the iso view is on (same camera contract: screen = (world - scrollY)*zoom).
+  private isoC = new Container();
+  private isoG = new Graphics();
 
   private floorRecs = new Map<number, FloorRec>();
   private carPools = new Map<number, Sprite[]>();
@@ -175,7 +188,9 @@ export class Stage {
     // details, cars, agents, interaction overlays.
     this.world.addChild(this.floorsC, this.tintG, this.aboveC, this.carsC, this.agentsC, this.overlayC);
     this.overlayC.addChild(this.selUnitG);
-    app.stage.addChild(this.skyC, this.world, this.wxG, this.legendC);
+    this.isoC.addChild(this.isoG);
+    this.isoC.visible = false;
+    app.stage.addChild(this.skyC, this.world, this.isoC, this.wxG, this.legendC);
     this.ready = true;
   }
 
@@ -217,6 +232,16 @@ export class Stage {
     const nf = nightFactor(state);
 
     this.updateSky(f, nf);
+
+    // M20: the iso prototype swaps out the whole 2D scene while it is on.
+    this.isoC.visible = f.view.iso;
+    this.world.visible = !f.view.iso;
+    if (f.view.iso) {
+      this.updateIso(f);
+      this.updateWeather(f);
+      this.updateLegend(f);
+      return;
+    }
 
     // World transform: screen = (worldY - scrollY) * zoom.
     this.world.scale.set(camera.zoom);
@@ -270,6 +295,65 @@ export class Stage {
     this.updateWeather(f);
     this.updateOverlay(f);
     this.updateLegend(f);
+  }
+
+  // M20 iso prototype: diamond-projected boxes over the shared backdrop.
+  // View-only for now — picking and building in iso come with the interaction
+  // pass; slice/explode views follow after that.
+  private updateIso(f: StageFrame): void {
+    const { state, camera } = f;
+    const g = this.isoG;
+    g.clear();
+    // Centre the 378px-wide iso footprint (x from -18 to 360) in the viewport.
+    this.isoC.scale.set(camera.zoom);
+    this.isoC.position.set(
+      (f.w - 378 * camera.zoom) / 2 + 18 * camera.zoom,
+      -camera.scrollY * camera.zoom,
+    );
+
+    // Street-level ground diamond.
+    fillPoly(g, isoGround(0), 0x3c4a36);
+
+    // One box per grid cell, so each built floor reads as a continuous band
+    // like the 2D spans: rooms in their facility hue, shaft columns in shaft
+    // colour, empty cells in a dim interior tone.
+    const perFloor = new Map<number, number[]>();
+    for (const key of Object.keys(state.floors)) {
+      const fl = Number(key);
+      const cols: number[] = new Array(TOWER_WIDTH).fill(hex(STRUCT.slab));
+      for (let col = 0; col < TOWER_WIDTH; col++) {
+        const r = roomAt(state, fl, col);
+        if (r) cols[col] = hex(facilityColor(r.kind));
+      }
+      for (const u of state.units) {
+        if (fl >= u.bottom && fl <= u.top) cols[u.col] = hex(STRUCT.shaft);
+      }
+      perFloor.set(fl, cols);
+    }
+
+    // Painter order: column-major, floors bottom-to-top within a column. The
+    // only boxes that overlap on screen are neighbours one column apart and
+    // at most two floors apart, and in every such pair the higher column is
+    // the nearer one, so painting columns left-to-right is correct.
+    for (let col = 0; col < TOWER_WIDTH; col++) {
+      for (const fl of [...perFloor.keys()].sort((a, b) => a - b)) {
+        this.isoCell(g, col, fl, perFloor.get(fl)![col]!);
+      }
+    }
+  }
+
+  // One grid cell as a unit box. The tower is one cell deep, so the face the
+  // viewer reads the rooms on (the cross-section, box.right) is the lit one;
+  // box.left is the thin end-cap plane that only shows on the last column.
+  private isoCell(g: Graphics, col: number, floor: number, base: number): void {
+    const box = isoBox(col, floor, 1, 1);
+    fillPoly(g, box.left, shadeNum(base, 0.7));
+    fillPoly(g, box.right, shadeNum(base, 0.95));
+    fillPoly(g, box.top, shadeNum(base, 1.16));
+    g.moveTo(box.top[0]!.x, box.top[0]!.y);
+    for (let i = 1; i < box.top.length; i++) g.lineTo(box.top[i]!.x, box.top[i]!.y);
+    g.closePath();
+    g.stroke({ width: 1, color: shadeNum(base, 0.5), alpha: 0.6 });
   }
 
   private updateWeather(f: StageFrame): void {
@@ -579,8 +663,8 @@ export class Stage {
   private legendEvalLong: Text | null = null;
 
   private updateLegend(f: StageFrame): void {
-    const heatOn = f.view.heatmap;
-    const evalOn = f.view.evalOverlay;
+    const heatOn = f.view.heatmap && !f.view.iso;
+    const evalOn = f.view.evalOverlay && !f.view.iso;
 
     if (heatOn && !this.legendG) {
       this.legendG = new Graphics();

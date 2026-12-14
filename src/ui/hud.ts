@@ -131,6 +131,8 @@ export class Hud {
   private heatBtn: HTMLButtonElement | null = null;
   private evalOn = false;
   private evalBtn: HTMLButtonElement | null = null;
+  private isoOn = false;
+  private isoBtn: HTMLButtonElement | null = null;
   private lastState: GameState | null = null;
 
   constructor(cb: HudCallbacks) {
@@ -153,6 +155,9 @@ export class Hud {
   get evalOverlay(): boolean {
     return this.evalOn;
   }
+  get iso(): boolean {
+    return this.isoOn;
+  }
 
   toggleHeatmap(): void {
     this.heatmapOn = !this.heatmapOn;
@@ -162,6 +167,11 @@ export class Hud {
   toggleEvalOverlay(): void {
     this.evalOn = !this.evalOn;
     this.evalBtn?.classList.toggle("active", this.evalOn);
+  }
+
+  toggleIso(): void {
+    this.isoOn = !this.isoOn;
+    this.isoBtn?.classList.toggle("active", this.isoOn);
   }
 
   private setTool(tool: Tool): void {
@@ -198,6 +208,12 @@ export class Hud {
     this.evalBtn.title = "Tenant-satisfaction eval overlay (V)";
     this.evalBtn.addEventListener("click", () => this.toggleEvalOverlay());
     wrap.appendChild(this.evalBtn);
+    // M20: isometric prototype renderer as a third view mode.
+    this.isoBtn = document.createElement("button");
+    this.isoBtn.textContent = "Iso";
+    this.isoBtn.title = "Isometric prototype view (I)";
+    this.isoBtn.addEventListener("click", () => this.toggleIso());
+    wrap.appendChild(this.isoBtn);
     // M7 accessibility toggles: colour-blind palette and reduced motion.
     const cbBtn = document.createElement("button");
     cbBtn.textContent = "CB";
