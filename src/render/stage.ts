@@ -94,6 +94,11 @@ const MONO = { fontFamily: "monospace" } as const;
 
 export class Stage {
   private app: Application | null = null;
+
+  // M22: the live canvas, for photo-mode snapshots and clip recording.
+  canvasEl(): HTMLCanvasElement | null {
+    return this.app ? (this.app.canvas as HTMLCanvasElement) : null;
+  }
   private tex: Textures | null = null;
   ready = false;
 
@@ -146,6 +151,9 @@ export class Stage {
       resolution: dpr,
       autoDensity: true,
       antialias: false, // pixel art stays crisp
+      // M22: keep the framebuffer so canvas.toBlob (photo mode) and
+      // captureStream clips always see the last drawn frame.
+      preserveDrawingBuffer: true,
       background: hex(STRUCT.skyTop),
       preference: "webgl",
     });
