@@ -474,7 +474,9 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M16 "Room-span rendering": rooms draw as one continuous interior (done).
 - [x] M17 "Bespoke wide-room art": one hand-placed composition per multi-cell
       footprint (done).
-- Later: CAD view, photo mode, room catalog expansion, iso renderer prototype.
+- [x] M18 "Room catalog expansion": four new room kinds on existing demand
+      kinds (done).
+- Later: CAD view, photo mode, iso renderer prototype.
 
 ## M10 notes (elevator depth, 2026-12-13)
 
@@ -770,11 +772,42 @@ composition per footprint.
   the landmarks (`/tmp/opencode/skyrise-rooms/wide-sheet.png`), tsc clean,
   suite 200/200, all README screenshots retaken.
 
+## M18 notes (room catalog expansion, 2026-12-14)
+
+Four new room kinds, all mapped onto the existing seven `DemandKind`s — no
+demand-model changes, no save-version bump (rooms are pure data).
+
+- **The rooms** (`src/sim/defs.ts`): Café 1×1 food 1★ ($1,200, cap 70, ticket
+  1.5) — the cheap early food slot; Arcade 2×1 recreation 2★ ($3,400, cap 130)
+  — mid-tier between shops and Cinema; Fitness Club 2×1 recreation 3★ ($5,200,
+  cap 170, ticket 3.4) — best cap-per-cell recreation, space is the trade-off;
+  Department Store 3×1 shopping 4★ ($8,200, cap 320) — biggest cap in the game,
+  rides the same escalator footfall boost as Shop/Fast Food.
+- **Roster append rule**: new defs go at the END of `FACILITIES`, never
+  inserted mid-array — blueprint codes map one base-36 char per roster index
+  (`blueprint.ts`), so inserting would silently remap every existing SB1 code.
+  The HUD palette groups by category, so display order is unaffected.
+- **Art**: Café is a 1×1 `ART` tile (menu board, pendant lamps, pastry case,
+  espresso bar); Arcade, Fitness Club and Department Store get bespoke
+  `ROOM_ART` span compositions (cabinet run + neon sign + prize counter;
+  mirror wall + treadmills + rack + cooler, rubber-mat floor override; clothing
+  racks + gondolas + till + sale banner). Palette gains cafe/arcade/gym/
+  deptstore hues. Night passes: neon and screen glow, cool strip lights,
+  banner/strip glow.
+- **Wiring**: Coffee Machine extra now fits Cafés; Customer Restroom fits the
+  Department Store. Complaint hints for food/shopping/recreation mention the
+  new rooms. `tests/catalog.test.ts` locks the invariants: palette colour per
+  facility, art matching each footprint, unique glyphs, roster ≤ 36 blueprint
+  chars, plus build/star-gate/demand-supply checks for the four new rooms.
+- Verified: tsc clean, suite 206/206; zoom-3 day+night shots of all four on two
+  floors (`/tmp/opencode/skyrise-rooms/m18-sheet.png`); README `hero.png` and
+  `mobile-layout.png` retaken (they show the build palette, which now lists the
+  new rooms).
+
 ## To-do
 
-- [ ] Next milestone candidates (after M17): CAD view, photo mode, room
-      catalog expansion — iso renderer prototype stays deferred until
-      explicitly asked.
+- [ ] Next milestone candidates (after M18): CAD view, photo mode — iso
+      renderer prototype stays deferred until explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
