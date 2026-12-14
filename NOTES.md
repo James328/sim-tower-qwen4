@@ -476,7 +476,8 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
       footprint (done).
 - [x] M18 "Room catalog expansion": four new room kinds on existing demand
       kinds (done).
-- Later: CAD view, photo mode, iso renderer prototype.
+- [x] M19 "Eval overlay": colour every room by tenant satisfaction (done).
+- Later: CAD view, photo mode — iso renderer prototype deferred until asked.
 
 ## M10 notes (elevator depth, 2026-12-13)
 
@@ -804,9 +805,40 @@ demand-model changes, no save-version bump (rooms are pure data).
   `mobile-layout.png` retaken (they show the build palette, which now lists the
   new rooms).
 
+## M19 notes (eval overlay, 2026-12-14)
+
+Per-room tenant-satisfaction diagnostic, the sibling of the M2 wait heatmap.
+Pure derivation only: no sim change, no save bump — `src/sim/eval.ts` reads
+GameState and nothing writes it.
+
+- **Score**: `roomEval(state, room, report?)` → 0..100 plus a labelled parts
+  breakdown. Same ingredients as the tower-wide `leaseSatOf`, but with
+  floor-local inputs where a room can own them: service coverage on the room's
+  own floor (`coverageByFloor`), elevator wait on that floor (`waitByFloor`,
+  falling back to the tower EWMA), amenities on the same floor, extras
+  installed on any cell of the span, and the view from its height. Tower-wide
+  inputs stay tower-wide: needs met, stress, market, and rent tier vs market
+  for condos/offices. Base 52, clamped 0..100; zero-valued parts are dropped so
+  the breakdown only lists what actually moves the score.
+- **Render**: `evalRGB` red→amber→green beside `heatRGB` in renderer.ts; a
+  per-room tint span (alpha 0.42) plus a solid cap line so adjacent rooms stay
+  readable, drawn in the existing overlay layer above the night tint. The
+  demand report is computed once per frame and shared across floors.
+- **UI**: "Eval" toolbar button (V key) beside Heat; the two legends stack in
+  the bottom-left when both overlays are on. The room inspector gains a live
+  "Satisfaction n/100" line, refreshed in place — the card DOM still only
+  rebuilds on structural change.
+- **Known quirk**: `coverageByFloor` omits floors without people and the
+  overlay credits them full coverage, so a floor nobody lives on reads green.
+  Fine for a diagnostic; revisit if it ever misleads.
+- Verified: tsc clean, suite 215/215 (9 new eval tests: range, determinism,
+  purity, parts rounding, floor-local amenity/view/extras effects, rent-market
+  terms); shots in `/tmp/opencode/skyrise-rooms/m19/` (tower tint, heat+eval
+  stacked legends, zoom, inspector card).
+
 ## To-do
 
-- [ ] Next milestone candidates (after M18): CAD view, photo mode — iso
+- [ ] Next milestone candidates (after M19): CAD view, photo mode — iso
       renderer prototype stays deferred until explicitly asked.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok

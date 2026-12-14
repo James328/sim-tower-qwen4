@@ -40,6 +40,7 @@ export interface ViewOptions {
   alpha: number; // sub-tick interpolation 0..1 for car positions
   showRequests: boolean;
   heatmap: boolean; // M2 diagnostic: per-floor wait-time overlay
+  evalOverlay: boolean; // M19 diagnostic: per-room tenant-satisfaction tint
   // M11: floor band shaded when a coverage service (or maintenance hub) is
   // selected, plus the selected room cell outline.
   coverage: { lo: number; hi: number } | null;
@@ -68,6 +69,18 @@ export function heatRGB(t: number): number[] {
   const mix = (a: number[], b: number[], k: number) =>
     a.map((v, i) => Math.round(v + (b[i] - v) * k));
   return t < 0.5 ? mix(HEAT_GREEN, HEAT_YELLOW, t * 2) : mix(HEAT_YELLOW, HEAT_RED, (t - 0.5) * 2);
+}
+
+// Tenant-satisfaction colors (M19): red → amber → green against the 0..100
+// eval score, so 1 = fully satisfied and 0 = fully dissatisfied.
+const EVAL_RED = [224, 108, 90];
+const EVAL_AMBER = [232, 193, 86];
+const EVAL_GREEN = [63, 191, 111];
+
+export function evalRGB(t: number): number[] {
+  const mix = (a: number[], b: number[], k: number) =>
+    a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  return t < 0.5 ? mix(EVAL_RED, EVAL_AMBER, t * 2) : mix(EVAL_AMBER, EVAL_GREEN, (t - 0.5) * 2);
 }
 
 export function fmtWait(ticks: number): string {

@@ -10,7 +10,9 @@
 
 import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
 import type { AgentLayer } from "../sim/agents";
+import { roomEval } from "../sim/eval";
 import { roomAt } from "../sim/rooms";
+import { computeDemand, type DemandReport } from "../sim/tenants";
 import { weatherOf } from "../sim/weather";
 import { MAX_FLOOR, MIN_FLOOR, type GameState } from "../sim/types";
 import { STRUCT, shade } from "./palette";
@@ -22,6 +24,7 @@ import {
   TOWER_PX_W,
   fmtWait,
   heatRGB,
+  evalRGB,
   worldY,
   type Camera,
   type ViewOptions,
@@ -49,6 +52,7 @@ interface FloorRec {
   labelLight: boolean | null; // dark labels by day, pale at night
   heatG: Graphics;
   heatText: Text;
+  evalG: Graphics; // M19: per-room satisfaction tint spans
   reqUp: Text;
   reqDown: Text;
   hash: string;
@@ -224,10 +228,13 @@ export class Stage {
     const first = Math.min(MAX_FLOOR + 3, Math.ceil(-worldTop / CELL_H) + 1);
     const last = Math.max(MIN_FLOOR - 1, Math.floor(-worldBottom / CELL_H) - 1);
 
+    // M19: the eval overlay needs one demand report shared across floors.
+    const demand = f.view.evalOverlay ? computeDemand(state) : null;
+
     const seen = new Set<number>();
     for (let n = first; n >= last; n--) {
       const rec = this.floorRec(n);
-      this.updateFloor(rec, f, n, nf, tex);
+      this.updateFloor(rec, f, n, nf, tex, demand);
       rec.root.visible = true;
       rec.top.visible = true;
       seen.add(n);
@@ -403,6 +410,7 @@ export class Stage {
     top.addChild(label);
 
     const heatG = new Graphics();
+    const evalG = new Graphics();
     const heatText = new Text({ text: "", style: { ...MONO, fontSize: 9, fill: 0xffffff } });
     heatText.anchor.set(1, 0.5);
     heatText.position.set(LABEL_W + TOWER_PX_W - 5, CELL_H / 2);
@@ -415,16 +423,23 @@ export class Stage {
     reqDown.anchor.set(0, 0.5);
     reqDown.position.set(LABEL_W + TOWER_PX_W + 40, CELL_H / 2 + 6);
     reqDown.visible = false;
-    top.addChild(heatG, heatText, reqUp, reqDown);
+    top.addChild(heatG, evalG, heatText, reqUp, reqDown);
 
     this.floorsC.addChild(root);
     this.aboveC.addChild(top);
-    rec = { root, top, slab, rooms, roomLits, shaftG, label, labelLight: null, heatG, heatText, reqUp, reqDown, hash: "" };
+    rec = { root, top, slab, rooms, roomLits, shaftG, label, labelLight: null, heatG, evalG, heatText, reqUp, reqDown, hash: "" };
     this.floorRecs.set(n, rec);
     return rec;
   }
 
-  private updateFloor(rec: FloorRec, f: StageFrame, n: number, nf: number, tex: Textures): void {
+  private updateFloor(
+    rec: FloorRec,
+    f: StageFrame,
+    n: number,
+    nf: number,
+    tex: Textures,
+    demand: DemandReport | null,
+  ): void {
     const { state, view } = f;
     const floor = state.floors[n];
     const cells = floor ? floor.cells : [];
@@ -523,6 +538,22 @@ export class Stage {
       rec.heatText.visible = false;
     }
 
+    // Eval overlay (M19 diagnostic): tint each room span by tenant
+    // satisfaction, with a solid cap line so adjacent rooms stay readable.
+    rec.evalG.clear();
+    if (demand) {
+      for (const r of rooms) {
+        if (r.floor !== n) continue;
+        const ev = roomEval(state, r, demand);
+        const [cr, cg, cb] = evalRGB(ev.score / 100);
+        const col = (cr << 16) | (cg << 8) | cb;
+        const x = LABEL_W + r.col * CELL_W;
+        const y = -(r.h - 1) * CELL_H;
+        rec.evalG.rect(x + 1, y + 1, r.w * CELL_W - 2, r.h * CELL_H - 2).fill({ color: col, alpha: 0.42 });
+        rec.evalG.rect(x + 1, y + 1, r.w * CELL_W - 2, 3).fill({ color: col, alpha: 0.95 });
+      }
+    }
+
     // Waiting-passenger indicators.
     const req = view.showRequests ? state.requests[n] : undefined;
     if (req) {
@@ -542,10 +573,16 @@ export class Stage {
   private legendTitle: Text | null = null;
   private legendShort: Text | null = null;
   private legendLong: Text | null = null;
+  private legendEvalG: Graphics | null = null;
+  private legendEvalTitle: Text | null = null;
+  private legendEvalShort: Text | null = null;
+  private legendEvalLong: Text | null = null;
 
   private updateLegend(f: StageFrame): void {
-    const on = f.view.heatmap;
-    if (on && !this.legendG) {
+    const heatOn = f.view.heatmap;
+    const evalOn = f.view.evalOverlay;
+
+    if (heatOn && !this.legendG) {
       this.legendG = new Graphics();
       this.legendTitle = new Text({ text: "elevator wait", style: { ...MONO, fontSize: 10, fill: hex(STRUCT.textDim) } });
       this.legendShort = new Text({ text: "short", style: { ...MONO, fontSize: 10, fill: hex(STRUCT.textDim) } });
@@ -558,14 +595,39 @@ export class Stage {
         this.legendG.rect(i * 4, 0, 4, 8).fill({ color: (r << 16) | (g << 8) | b });
       }
     }
-    if (!this.legendG || !this.legendTitle || !this.legendShort || !this.legendLong) return;
-    for (const o of [this.legendG, this.legendTitle, this.legendShort, this.legendLong]) o.visible = on;
-    if (!on) return;
-    const ly = f.h - 26;
-    this.legendTitle.position.set(10, ly - 16);
-    this.legendG.position.set(10, ly);
-    this.legendShort.position.set(10 + 124, ly);
-    this.legendLong.position.set(10 + 180, ly);
+    if (evalOn && !this.legendEvalG) {
+      this.legendEvalG = new Graphics();
+      this.legendEvalTitle = new Text({ text: "tenant satisfaction", style: { ...MONO, fontSize: 10, fill: hex(STRUCT.textDim) } });
+      this.legendEvalShort = new Text({ text: "poor", style: { ...MONO, fontSize: 10, fill: hex(STRUCT.textDim) } });
+      this.legendEvalLong = new Text({ text: "great", style: { ...MONO, fontSize: 10, fill: hex(STRUCT.textDim) } });
+      this.legendEvalLong.anchor.set(1, 0);
+      this.legendC.addChild(this.legendEvalG, this.legendEvalTitle, this.legendEvalShort, this.legendEvalLong);
+      // Gradient bar: 30 samples of evalRGB.
+      for (let i = 0; i < 30; i++) {
+        const [r, g, b] = evalRGB(i / 29);
+        this.legendEvalG.rect(i * 4, 0, 4, 8).fill({ color: (r << 16) | (g << 8) | b });
+      }
+    }
+
+    const place = (
+      g: Graphics | null,
+      title: Text | null,
+      short: Text | null,
+      long: Text | null,
+      on: boolean,
+      ly: number,
+    ): void => {
+      if (!g || !title || !short || !long) return;
+      for (const o of [g, title, short, long]) o.visible = on;
+      if (!on) return;
+      title.position.set(10, ly - 16);
+      g.position.set(10, ly);
+      short.position.set(10 + 124, ly);
+      long.position.set(10 + 180, ly);
+    };
+    // Stack the two legends: with both overlays on, eval sits above heat.
+    place(this.legendEvalG, this.legendEvalTitle, this.legendEvalShort, this.legendEvalLong, evalOn, heatOn ? f.h - 52 : f.h - 26);
+    place(this.legendG, this.legendTitle, this.legendShort, this.legendLong, heatOn, f.h - 26);
   }
 
   private updateCars(f: StageFrame, tex: Textures): void {
