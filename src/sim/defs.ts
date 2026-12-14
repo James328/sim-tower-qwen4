@@ -368,6 +368,84 @@ export const FACILITIES: readonly FacilityDef[] = [
     color: "beacon",
     belowOk: false,
   },
+
+  // ---- M18: catalog expansion ---------------------------------------------
+  // Appended at the END of the roster on purpose: blueprint codes map one
+  // base-36 char per roster index (blueprint.ts), so inserting above would
+  // silently remap every existing SB1 code. The HUD palette groups by
+  // category, so display order is unaffected by roster position.
+
+  {
+    // The small food slot the roster was missing: cheap 1x1, early unlock,
+    // low ticket — feeds tenants before Fast Food's 2x1 footprint is affordable.
+    id: "cafe",
+    name: "Café",
+    category: "room",
+    cost: 1200,
+    upkeep: 28,
+    energyUse: 1,
+    unlockStars: 1,
+    glyph: "c",
+    color: "cafe",
+    belowOk: false,
+    demand: "food",
+    demandCap: 70,
+    ticket: 1.5,
+  },
+  {
+    // Mid-tier recreation between the 1★ shops and the 3★ Cinema: two cells,
+    // modest cap, keeps demand coverage growing without eating a third column.
+    id: "arcade",
+    name: "Arcade",
+    category: "room",
+    cost: 3400,
+    upkeep: 68,
+    energyUse: 2,
+    unlockStars: 2,
+    glyph: "◙",
+    color: "arcade",
+    belowOk: false,
+    w: 2,
+    demand: "recreation",
+    demandCap: 130,
+    ticket: 2.2,
+  },
+  {
+    // Premium recreation for 3★ towers: better cap-per-cell than the Cinema
+    // (2 cells vs 6) at a higher ticket — space is the trade-off.
+    id: "gym",
+    name: "Fitness Club",
+    category: "room",
+    cost: 5200,
+    upkeep: 85,
+    energyUse: 2,
+    unlockStars: 3,
+    glyph: "✚",
+    color: "gym",
+    belowOk: false,
+    w: 2,
+    demand: "recreation",
+    demandCap: 170,
+    ticket: 3.4,
+  },
+  {
+    // The 4★ shopping anchor: biggest cap in the game, three cells wide, and
+    // it rides the same escalator footfall boost as Shop and Fast Food.
+    id: "deptstore",
+    name: "Department Store",
+    category: "room",
+    cost: 8200,
+    upkeep: 115,
+    energyUse: 3,
+    unlockStars: 4,
+    glyph: "▦",
+    color: "deptstore",
+    belowOk: false,
+    w: 3,
+    demand: "shopping",
+    demandCap: 320,
+    ticket: 3.0,
+  },
 ];
 
 const byId = new Map(FACILITIES.map((f) => [f.id, f]));

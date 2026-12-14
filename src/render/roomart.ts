@@ -211,6 +211,70 @@ export const ROOM_ART: Record<string, SpanArt> = {
     ],
   },
 
+  "arcade:2x1": {
+    b: [
+      // three cabinets, left run
+      ...[4, 18, 32].flatMap((x) => [
+        [x, 10, 10, 16, "#3a2a4e"], // cabinet body
+        [x + 1, 6, 8, 4, "#241a34"], // marquee
+        [x + 2, 11, 6, 5, "#101828"], // screen bezel
+        [x + 1, 17, 8, 2, "#55606c"], // control deck
+        [x + 2, 16, 1, 1, "#e05a4e"], // joystick
+        [x + 5, 16, 1, 1, "#e8c156"], [x + 7, 16, 1, 1, "#57c179"], // buttons
+        [x, 24, 10, 2, "#241a34"], // kick plate
+      ] as Rect[]),
+      [46, 3, 18, 7, "#241a34"], // neon sign board
+      [48, 18, 16, 2, "#d8c8a8"], [48, 20, 16, 6, "#6a4a32"], // prize counter
+      [49, 14, 3, 4, "#c05a8a"], [53, 13, 4, 5, "#5888c8"], [58, 15, 3, 3, "#e0b34a"], // prizes
+    ],
+    d: [
+      ...[4, 18, 32].flatMap((x, i) => [
+        [x + 2, 11, 6, 5, ["#57c1ff", "#ff7ab8", "#7fd88f"][i] ?? "#57c1ff"], // screens
+        [x + 2, 7, 6, 1, "#e8c156"], // marquee light strip
+      ] as Rect[]),
+      [48, 5, 14, 1, "#ff7ab8"], [48, 7, 10, 1, "#57c1ff"], // sign lettering
+      [49, 21, 14, 1, "#5a4228"], // counter panel line
+      [50, 15, 1, 2, "#e8a0c0"], [54, 14, 2, 2, "#88b0e0"], // prize details
+    ],
+    lit: [
+      ...[4, 18, 32].flatMap((x, i) => [
+        [x + 2, 11, 6, 5, ["#9fdcff", "#ffb0d8", "#a8f0b8"][i] ?? "#9fdcff"], // screen glow
+        [x + 1, 10, 8, 7, "rgba(150,200,255,0.15)"],
+      ] as Rect[]),
+      [47, 4, 18, 6, "rgba(255,122,184,0.25)"], // neon halo
+      [48, 5, 14, 1, "#ff9ac8"], [48, 7, 10, 1, "#8fd8ff"],
+    ],
+  },
+
+  "gym:2x1": {
+    floor: "#43484f", // rubber matting
+    b: [
+      [8, 3, 20, 1, "#cfc8ba"], [46, 3, 18, 1, "#cfc8ba"], // ceiling light strips
+      [4, 5, 26, 9, "#6e7a86"], [6, 7, 22, 5, "#b8ccd8"], // mirror wall
+      [5, 21, 11, 5, "#444c59"], [6, 22, 7, 3, "#2b3440"], // treadmill 1 deck + belt
+      [12, 12, 2, 9, "#55606c"], [10, 10, 5, 3, "#2b3440"], // treadmill 1 upright + console
+      [21, 21, 11, 5, "#444c59"], [22, 22, 7, 3, "#2b3440"], // treadmill 2
+      [28, 12, 2, 9, "#55606c"], [26, 10, 5, 3, "#2b3440"],
+      [36, 21, 9, 2, "#8a3a3a"], [37, 23, 1, 3, "#44444c"], [43, 23, 1, 3, "#44444c"], // bench
+      [48, 9, 16, 2, "#55606c"], // weight rack bar
+      ...run(49, 5, 2, 3, 12, 4, "#3a424e"), // weight plates
+      [62, 16, 4, 10, "#8a94a2"], [62, 12, 4, 4, "#9fd8ff"], // water cooler
+    ],
+    d: [
+      [8, 8, 18, 1, "#d8e8f0"], // mirror sheen
+      [11, 11, 3, 1, "#7fd88f"], [27, 11, 3, 1, "#7fd88f"], // console readouts
+      [6, 22, 7, 1, "#3a424e"], [22, 22, 7, 1, "#3a424e"], // belt lines
+      [36, 21, 9, 1, "#a85a5a"], // bench highlight
+      [62, 12, 4, 1, "#c8ecff"], // cooler highlight
+      [50, 13, 1, 2, "#55606c"], [56, 13, 1, 2, "#55606c"], // plate hubs
+    ],
+    lit: [
+      [8, 3, 20, 1, "#f0f8ff"], [7, 4, 22, 2, "rgba(240,248,255,0.2)"], // strip 1
+      [46, 3, 18, 1, "#f0f8ff"], [45, 4, 20, 2, "rgba(240,248,255,0.2)"], // strip 2
+      [11, 11, 3, 1, "#b0f0c0"], [27, 11, 3, 1, "#b0f0c0"], // console glow
+    ],
+  },
+
   // ---- 3x1 restaurant (102 x 30): bar left, three tables right --------------
 
   "restaurant:3x1": {
@@ -243,6 +307,38 @@ export const ROOM_ART: Record<string, SpanArt> = {
         [x - 1, 15, 1, 1, "#ffd76a"], // candle flame
       ] as Rect[]),
       [4, 8, 18, 1, "#ffe9a8"], [3, 9, 20, 2, "rgba(255,233,168,0.15)"], // under-shelf light
+    ],
+  },
+
+  // ---- M18: 3x1 department store (102 x 30): clothing racks, gondolas, till --
+
+  "deptstore:3x1": {
+    b: [
+      [5, 9, 18, 1, "#8a94a2"], // rack 1 rail
+      ...run(6, 8, 1, 2, 10, 7, "#c05a8a").map(([x, y, w, h], i) => [x, y, w, h, i % 2 ? "#5888c8" : "#c05a8a"] as Rect),
+      [26, 9, 16, 1, "#8a94a2"], // rack 2 rail
+      ...run(27, 7, 1, 2, 10, 7, "#5888c8").map(([x, y, w, h], i) => [x, y, w, h, i % 2 ? "#e0b34a" : "#5888c8"] as Rect),
+      [46, 12, 22, 1, "#8f6a45"], [46, 17, 22, 1, "#8f6a45"], [46, 22, 22, 1, "#8f6a45"], // gondola shelves
+      [46, 12, 1, 14, "#6e5232"], [67, 12, 1, 14, "#6e5232"], // gondola uprights
+      [74, 18, 12, 2, "#d8c8a8"], [74, 20, 12, 6, "#8f6a45"], // checkout counter
+      [80, 15, 3, 3, "#444c59"], // register
+      [76, 3, 22, 6, "#b03a48"], // sale banner
+      [1, 22, 3, 4, "#a0522d"], [0, 17, 5, 5, "#4a8a52"], // plant, left
+      [92, 21, 3, 5, "#a0522d"], [91, 16, 5, 5, "#4a8a52"], // plant, right
+    ],
+    d: [
+      ...run(48, 4, 2, 3, 13, 3, "#e0b34a"), ...run(61, 3, 2, 3, 13, 3, "#58a868"), // goods, top shelf
+      ...run(48, 4, 2, 3, 18, 3, "#5888c8"), ...run(61, 3, 2, 3, 18, 3, "#c05a8a"), // goods, mid shelf
+      [78, 4, 14, 1, "#f2f2f2"], [78, 6, 9, 1, "#f2f2f2"], // banner lettering
+      [81, 15, 1, 1, "#9fd8ff"], // register screen
+      [74, 22, 12, 1, "#7a5a3a"], // counter panel line
+      [6, 10, 8, 1, "#d888b0"], [27, 10, 6, 1, "#88b0e0"], // rack rail highlights
+    ],
+    lit: [
+      [76, 3, 22, 6, "rgba(255,170,170,0.18)"], // banner glow
+      [78, 4, 14, 1, "#ffd8d8"], [78, 6, 9, 1, "#ffd8d8"],
+      [47, 11, 20, 1, "#ffe9a8"], [46, 12, 22, 2, "rgba(255,233,168,0.15)"], // gondola strip light
+      [81, 15, 1, 1, "#cff4ff"],
     ],
   },
 

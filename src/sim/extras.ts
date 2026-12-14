@@ -57,7 +57,7 @@ export const EXTRAS: readonly ExtraDef[] = [
     desc: "The queue out the door starts with the smell.",
     cost: 900,
     unlockStars: 1,
-    rooms: ["fastfood", "restaurant", "cinema", "shop"],
+    rooms: ["fastfood", "restaurant", "cinema", "shop", "cafe"],
     capMult: 1.15,
   },
   {
@@ -66,7 +66,7 @@ export const EXTRAS: readonly ExtraDef[] = [
     desc: "Visitors stay longer when the loo is nearby.",
     cost: 700,
     unlockStars: 1,
-    rooms: ["cinema", "restaurant", "shop"],
+    rooms: ["cinema", "restaurant", "shop", "deptstore"],
     capMult: 1.2,
   },
   {

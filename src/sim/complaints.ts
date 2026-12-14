@@ -24,9 +24,9 @@ const KIND_LABELS: Record<DemandKind, string> = {
 };
 
 const KIND_HINTS: Record<DemandKind, string> = {
-  food: "Build Fast Food or Restaurant cells — Escalators next to them boost food and shopping capacity.",
-  shopping: "Add Shop cells, ideally on the same floors as food.",
-  recreation: "A Cinema gives tenants somewhere to unwind.",
+  food: "Build Cafés, Fast Food or Restaurants — Escalators next to them boost food and shopping capacity.",
+  shopping: "Add Shop cells, or a Department Store once you hit 4★ — ideally on the same floors as food.",
+  recreation: "An Arcade or Cinema gives tenants somewhere to unwind; a Fitness Club pays off at 3★.",
   health: "Tenants need a Medical Center.",
   clean: "Add Cleaning Closets — basements work well for services.",
   waste: "Add a Recycling Center underground.",
