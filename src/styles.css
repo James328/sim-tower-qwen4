@@ -328,6 +328,16 @@ button:disabled:hover { border-color: #35455a; }
   color: var(--text); border: 1px solid #35455a; border-radius: 6px;
 }
 
+/* ---- M23: demo-mode caption ---- */
+.demo-caption {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+  max-width: min(560px, 86vw); padding: 10px 18px; text-align: center;
+  font-size: 14px; line-height: 1.45; color: #d9f0ff;
+  background: rgba(10, 16, 24, 0.88); border: 1px solid #35566e;
+  border-radius: 8px; pointer-events: none; z-index: 25;
+  transition: opacity 0.6s;
+}
+
 /* ---- M7: touch + responsive ---- */
 #game { touch-action: none; } /* pointer events own pan/pinch/build gestures */
 @media (max-width: 820px) {

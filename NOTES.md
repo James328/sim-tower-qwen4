@@ -481,6 +481,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
       request; branch `milestone/m20-isometric` kept for reference, not on main.
 - [x] M21 "CAD view": blueprint line-art elevation as a third view (done).
 - [x] M22 "Photo mode": PNG snapshot + webm clip of the game canvas (done).
+- [x] M23 "Demo mode": #demo URL flag runs a scripted attract tour (done).
 - Later: iso interaction pass only if iso is ever revived.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -883,11 +884,35 @@ Captures of the live Pixi canvas, all local — nothing leaves the machine:
   button state resets on stop; tsc clean, suite 215/215. Shots/downloads in
   `/tmp/opencode/skyrise-rooms/m22/`.
 
+## M23 notes (demo mode, 2026-12-14)
+
+`#demo` in the URL runs a scripted "attract tour" for watching the game play
+itself (built so an agent could demo it in a display-only browser panel):
+
+- **Script** (`src/demo.ts`): loads the embedded "First High-Rise" blueprint
+  (lobby/cafe/fast food/shop/medical/cleaning/parking ground floor, office/
+  condo mix, one two-car shaft), then a timed caption tour: lobby note → 4×
+  speed → eval overlay → wait heatmap → CAD view → photo-mode mention →
+  "your turn". Captions are a fixed `.demo-caption` box, bottom-centre.
+- **Hooks only**: the demo drives `loadDemoTower / setSpeed / setViews /
+  setCamera` callbacks from main.ts — the sim stays pure and no game rule runs
+  in the demo module. Autosave and beforeunload-save are skipped while the
+  demo owns the state, so the player's save is never overwritten.
+- **Takeover**: any pointerdown/keydown (capture phase) ends the tour and is
+  swallowed, so the first click doesn't also build a room or pause the game;
+  the caption fades ~2.5 s later.
+- **Guard test**: `tests/demo.test.ts` parses + applies the embedded code, so
+  a facility-roster change fails the suite instead of silently breaking the
+  tour (the first draft caught exactly that: CHARS uses digits for indices
+  0–9, so "L" is the elevator char, not the lobby's).
+- Verified headlessly: captions + view steps fire on schedule, takeover click
+  leaves cash/rooms untouched, caption removes itself. tsc clean, 216/216.
+
 ## To-do
 
-- [ ] No queued milestones after M22. Possible next: README screenshots for
-      the CAD view / photo mode, iso interaction pass only if iso is revived,
-      or fresh gameplay ideas from playtesting.
+- [ ] Speed-control UI choice still open (slider vs preset steps vs both) —
+      the `speed` variable is already continuous, so it's a pure UI change.
+- [ ] No other queued milestones; iso interaction pass only if iso is revived.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).

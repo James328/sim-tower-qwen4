@@ -40,6 +40,7 @@ import {
 import { Stage } from "./render/stage";
 import { ClipRecorder, downloadBlob } from "./render/capture";
 import { Hud, type NewGameAction, type Tool } from "./ui/hud";
+import { startDemo, DEMO_BLUEPRINT_CODE, type DemoHandle } from "./demo";
 import { closeStats, statsIsOpen } from "./ui/stats";
 import { closePaper, paperIsOpen } from "./ui/paper";
 
@@ -85,6 +86,7 @@ let dailyUrlSet = false;
 let agentLayer: AgentLayer = createAgentLayer(state.seed);
 const undoStack = new UndoStack();
 let reducedMotion = false;
+let demo: DemoHandle | null = null; // M23: #demo attract tour, null once taken over
 
 function startRun(action: NewGameAction): void {
   if (action.mode === "free") {
@@ -584,9 +586,9 @@ function frame(now: number): void {
     accum = 0;
   }
 
-  // autosave every 5 in-game days
+  // autosave every 5 in-game days (never during the demo tour)
   const day = Math.floor(state.tick / TICKS_PER_DAY);
-  if (day - lastAutoSaveDay >= 5) {
+  if (!demo && day - lastAutoSaveDay >= 5) {
     lastAutoSaveDay = day;
     saveGame(state);
   }
@@ -653,5 +655,35 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 
+// M23 demo mode: #demo runs a scripted attract tour; any click or keypress
+// hands control back. The demo never autosaves (see the frame loop), so the
+// player's own save is untouched.
+if (/#demo\b/.test(location.hash)) {
+  demo = startDemo(
+    {
+      loadDemoTower: () => startRun({ mode: "blueprint", code: DEMO_BLUEPRINT_CODE }),
+      setSpeed: (s) => {
+        speed = s;
+        syncSpeedButtons();
+      },
+      setViews: (v) => {
+        if (hud.heatmap !== v.heatmap) hud.toggleHeatmap();
+        if (hud.evalOverlay !== v.evalOverlay) hud.toggleEvalOverlay();
+        if (hud.cad !== v.cad) hud.toggleCad();
+      },
+      setCamera: (zoom, scrollY) => {
+        camera.zoom = zoom;
+        camera.scrollY = scrollY;
+        clampCamera(camera, wrap.clientHeight);
+      },
+    },
+    () => {
+      demo = null;
+    },
+  );
+}
+
 // keep the save fresh when the tab goes away
-window.addEventListener("beforeunload", () => saveGame(state));
+window.addEventListener("beforeunload", () => {
+  if (!demo) saveGame(state);
+});

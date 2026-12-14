@@ -168,7 +168,7 @@ inspect. A colour-blind-safe palette (**CB**) and a reduced-motion mode
 | Runtime deps | PixiJS 8 (WebGL) | The one dependency: GPU sprite batching for the tower, cars and skyline |
 | Rendering | PixiJS stage + procedurally generated pixel-art textures | Full control over the tower grid, cars and overlays, with no image assets |
 | Build / dev | Vite 6 | Fast dev server, one-command production build |
-| Tests | Vitest 2 | 215 unit/integration tests over the sim, saves, blueprints and balance |
+| Tests | Vitest 2 | 216 unit/integration tests over the sim, saves, blueprints and balance |
 | Persistence | `localStorage` | Saves, blueprint gallery, settings; versioned with sane defaults |
 | Headless QA | playwright-core + Chromium | Screenshot and interaction checks outside the browser |
 
@@ -189,7 +189,7 @@ Requires Node.js 20+.
 npm install --include=dev   # note: plain install skips devDeps under NODE_ENV=production
 npm run dev                 # vite dev server
 npm run build               # production bundle in dist/
-npm run test                # vitest, 215 tests
+npm run test                # vitest, 216 tests
 ```
 
 The production build is a static bundle — `dist/` can be served by any static
@@ -231,6 +231,7 @@ on any static host.
 | `C` | CAD blueprint view |
 | `P` | Save a PNG snapshot of the view |
 | `L` | Start / stop a clip recording |
+| URL `#demo` | Scripted demo tour — any click or key takes over |
 | `Z` / `Ctrl+Z` | Undo last construction action |
 | `Esc` | Close dialogs / deselect |
 
