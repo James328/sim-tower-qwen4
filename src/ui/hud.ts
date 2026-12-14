@@ -81,6 +81,8 @@ export interface HudCallbacks {
   onSpeed(speed: number): void; // 0 = paused
   onSave(): void;
   onSaveBlueprint(): void; // capture the current design into the gallery
+  onPhoto(): void; // M22: download a PNG snapshot of the current view
+  onClip(want: boolean): void; // M22: start/stop a webm clip recording
   onNewGame(action: NewGameAction): void;
   onPayRansom(): void;
   onTrustSecurity(): void;
@@ -133,6 +135,7 @@ export class Hud {
   private evalBtn: HTMLButtonElement | null = null;
   private cadOn = false;
   private cadBtn: HTMLButtonElement | null = null;
+  private clipOn = false; // M22: clip recording state, mirrored on the button
   private lastState: GameState | null = null;
 
   constructor(cb: HudCallbacks) {
@@ -157,6 +160,20 @@ export class Hud {
   }
   get cad(): boolean {
     return this.cadOn;
+  }
+
+  // M22 photo mode: the Clip button toggles recording; setClipState lets the
+  // recorder (or a failed start) reset the button without bouncing callbacks.
+  toggleClip(): void {
+    this.setClipState(!this.clipOn);
+    this.cb.onClip(this.clipOn);
+  }
+
+  setClipState(on: boolean): void {
+    this.clipOn = on;
+    const b = document.getElementById("btn-clip");
+    b?.classList.toggle("active", on);
+    if (b) b.textContent = on ? "Stop" : "Clip";
   }
 
   toggleCad(): void {
@@ -296,6 +313,8 @@ export class Hud {
     }
     $("btn-save").addEventListener("click", () => this.cb.onSave());
     $("btn-blueprint").addEventListener("click", () => this.cb.onSaveBlueprint());
+    $("btn-photo").addEventListener("click", () => this.cb.onPhoto());
+    $("btn-clip").addEventListener("click", () => this.toggleClip());
     $("btn-new").addEventListener("click", () => this.showNewDialog());
     $("btn-stats").addEventListener("click", () => {
       if (this.lastState) toggleStats(this.lastState);

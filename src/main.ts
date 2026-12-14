@@ -26,7 +26,7 @@ import { applyBlueprint, captureBlueprint, encodeBlueprint, parseBlueprint } fro
 import { saveToGallery } from "./sim/gallery";
 import { createAgentLayer, updateAgents, type Agent, type AgentLayer } from "./sim/agents";
 import { UndoStack, restoreBuildSnapshot } from "./sim/undo";
-import { MAX_FLOOR, MIN_FLOOR, TICKS_PER_DAY, type GameState } from "./sim/types";
+import { MAX_FLOOR, MIN_FLOOR, TICKS_PER_DAY, dayOf, type GameState } from "./sim/types";
 import {
   CELL_H,
   CELL_W,
@@ -38,6 +38,7 @@ import {
   type HoverInfo,
 } from "./render/renderer";
 import { Stage } from "./render/stage";
+import { ClipRecorder, downloadBlob } from "./render/capture";
 import { Hud, type NewGameAction, type Tool } from "./ui/hud";
 import { closeStats, statsIsOpen } from "./ui/stats";
 import { closePaper, paperIsOpen } from "./ui/paper";
@@ -139,7 +140,51 @@ function undoBuild(): void {
   hud.toast("Undid last construction action.", "info");
 }
 
+// M22 photo mode: PNG snapshots and webm clips of the live canvas. The
+// recorder finishes asynchronously, so the HUD button state resets in onDone.
+const clipRecorder = new ClipRecorder((blob) => {
+  hud.setClipState(false);
+  if (blob.size === 0) {
+    hud.toast("The clip came out empty — nothing was recorded.", "bad");
+    return;
+  }
+  downloadBlob(blob, `skyrise-day${dayOf(state)}-clip.webm`);
+  hud.toast("Clip saved.", "good");
+});
+
+function takeSnapshot(): void {
+  const cv = stage.canvasEl();
+  if (!cv) return;
+  cv.toBlob((blob) => {
+    if (!blob) {
+      hud.toast("Snapshot failed — the browser refused the canvas.", "bad");
+      return;
+    }
+    const mins = (state.tick % 48) * 30;
+    const hh = String(Math.floor((6 + mins / 60) % 24)).padStart(2, "0");
+    const mm = String(mins % 60).padStart(2, "0");
+    downloadBlob(blob, `skyrise-day${dayOf(state)}-${hh}${mm}.png`);
+    hud.toast("Snapshot saved.", "good");
+  }, "image/png");
+}
+
 const hud = new Hud({
+  onPhoto: () => takeSnapshot(),
+  onClip: (want) => {
+    const cv = stage.canvasEl();
+    if (!cv) return;
+    if (want) {
+      const err = clipRecorder.start(cv);
+      if (err) {
+        hud.setClipState(false);
+        hud.toast(err, "bad");
+        return;
+      }
+      hud.toast("Recording — press L (or Stop) to end the clip.", "good");
+    } else {
+      clipRecorder.stop();
+    }
+  },
   onTool: (t) => {
     tool = t;
     if (t.kind !== "select") {
@@ -491,6 +536,10 @@ window.addEventListener("keydown", (e) => {
     hud.toggleEvalOverlay();
   } else if (e.key === "c" || e.key === "C") {
     hud.toggleCad();
+  } else if (e.key === "p" || e.key === "P") {
+    takeSnapshot();
+  } else if (e.key === "l" || e.key === "L") {
+    hud.toggleClip();
   } else if (e.key === "z" || e.key === "Z") {
     undoBuild();
   } else if (e.key === "Escape") {

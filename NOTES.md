@@ -480,7 +480,8 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [~] M20 "Iso view mode": built, then rolled back 2026-12-14 at the user's
       request; branch `milestone/m20-isometric` kept for reference, not on main.
 - [x] M21 "CAD view": blueprint line-art elevation as a third view (done).
-- Later: photo mode; iso interaction pass only if iso is ever revived.
+- [x] M22 "Photo mode": PNG snapshot + webm clip of the game canvas (done).
+- Later: iso interaction pass only if iso is ever revived.
 
 ## M10 notes (elevator depth, 2026-12-13)
 
@@ -863,10 +864,30 @@ A third view mode behind the "CAD" toolbar button / C key:
   shots in `/tmp/opencode/skyrise-rooms/m21/` (tower, zoom, view-only check,
   back-to-2D).
 
+## M22 notes (photo mode, 2026-12-14)
+
+Captures of the live Pixi canvas, all local — nothing leaves the machine:
+
+- **Photo** (Photo button / P key): `canvas.toBlob` → PNG download named
+  `skyrise-day<N>-<HHMM>.png` (game clock). Captures whatever view is on —
+  2D, CAD, any zoom/pan. The canvas DOM HUD is not included, only the stage.
+- **Clip** (Clip button / L key): `canvas.captureStream(30)` + MediaRecorder
+  (vp9 → vp8 → plain webm fallback) → webm download
+  `skyrise-day<N>-clip.webm` when stopped. Button flips to "Stop" + active
+  while recording; unsupported browsers get a toast, not a crash.
+- `src/render/capture.ts` holds `downloadBlob` + `ClipRecorder`; the stage
+  gained `preserveDrawingBuffer: true` (snapshots/clips always see the last
+  drawn frame) and a `canvasEl()` accessor.
+- Verified headlessly (playwright download events): PNG 2400×1608 valid,
+  webm valid EBML ~99 KB from a 2.5 s recording, CAD-view PNG captured,
+  button state resets on stop; tsc clean, suite 215/215. Shots/downloads in
+  `/tmp/opencode/skyrise-rooms/m22/`.
+
 ## To-do
 
-- [ ] Next milestone candidates (after M21): photo mode (PNG export +
-      time-lapse); iso interaction pass only if iso is revived.
+- [ ] No queued milestones after M22. Possible next: README screenshots for
+      the CAD view / photo mode, iso interaction pass only if iso is revived,
+      or fresh gameplay ideas from playtesting.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).
