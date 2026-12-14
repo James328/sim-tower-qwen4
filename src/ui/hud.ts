@@ -1,5 +1,6 @@
 import { FACILITIES, def } from "../sim/defs";
 import { computeComplaints } from "../sim/complaints";
+import { roomEval } from "../sim/eval";
 import { DAILY_DAYS, dailyScore, encodeShareCode, todayUTC } from "../sim/daily";
 import { DIFFICULTIES, type Difficulty } from "../sim/difficulty";
 import { payRansom, trustSecurity } from "../sim/events";
@@ -106,6 +107,16 @@ function trafficText(u: { trafficEwma: number }): string {
   return `traffic ${u.trafficEwma.toFixed(1)}`;
 }
 
+// M19: the room card's live satisfaction line. The room covering a cell is
+// the span record, so multi-cell rooms report once per cell they cover.
+function roomEvalLine(s: GameState, floor: number, col: number): string {
+  const room = (s.rooms ?? []).find(
+    (r) => r.floor === floor && col >= r.col && col < r.col + r.w,
+  );
+  if (!room) return "";
+  return `Satisfaction ${roomEval(s, room).score}/100`;
+}
+
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export class Hud {
@@ -118,6 +129,8 @@ export class Hud {
   private bannerKey = "";
   private heatmapOn = false;
   private heatBtn: HTMLButtonElement | null = null;
+  private evalOn = false;
+  private evalBtn: HTMLButtonElement | null = null;
   private lastState: GameState | null = null;
 
   constructor(cb: HudCallbacks) {
@@ -137,10 +150,18 @@ export class Hud {
   get heatmap(): boolean {
     return this.heatmapOn;
   }
+  get evalOverlay(): boolean {
+    return this.evalOn;
+  }
 
   toggleHeatmap(): void {
     this.heatmapOn = !this.heatmapOn;
     this.heatBtn?.classList.toggle("active", this.heatmapOn);
+  }
+
+  toggleEvalOverlay(): void {
+    this.evalOn = !this.evalOn;
+    this.evalBtn?.classList.toggle("active", this.evalOn);
   }
 
   private setTool(tool: Tool): void {
@@ -171,6 +192,12 @@ export class Hud {
     this.heatBtn.title = "Wait-time heatmap (H)";
     this.heatBtn.addEventListener("click", () => this.toggleHeatmap());
     wrap.appendChild(this.heatBtn);
+    // M19: sibling view toggle — per-room tenant-satisfaction eval overlay.
+    this.evalBtn = document.createElement("button");
+    this.evalBtn.textContent = "Eval";
+    this.evalBtn.title = "Tenant-satisfaction eval overlay (V)";
+    this.evalBtn.addEventListener("click", () => this.toggleEvalOverlay());
+    wrap.appendChild(this.evalBtn);
     // M7 accessibility toggles: colour-blind palette and reduced motion.
     const cbBtn = document.createElement("button");
     cbBtn.textContent = "CB";
@@ -985,6 +1012,7 @@ export class Hud {
   private inspectorSig = "";
   private lastCard = "none";
   private trafficEl: HTMLSpanElement | null = null;
+  private roomEvalEl: HTMLDivElement | null = null;
 
   private updateInspector(
     s: GameState,
@@ -1004,6 +1032,7 @@ export class Hud {
       this.inspectorSig = "";
       this.roomSig = "";
       this.personSig = "";
+      this.roomEvalEl = null;
     }
     if (!u) {
       // M13: a tapped person sits above rooms and shafts.
@@ -1022,6 +1051,7 @@ export class Hud {
       this.roomSig = "";
       this.personSig = "";
       this.trafficEl = null;
+      this.roomEvalEl = null;
       return;
     }
     h2.textContent = "Elevator";
@@ -1302,13 +1332,22 @@ export class Hud {
     h2.textContent = "Room";
     const wasHidden = sec.classList.contains("hidden");
     sec.classList.remove("hidden");
-    if (sig === this.roomSig) return; // only rebuild on structural change
+    if (sig === this.roomSig) {
+      // Live field: satisfaction drifts with wait and coverage, so refresh
+      // the score in place instead of rebuilding the card.
+      if (this.roomEvalEl) this.roomEvalEl.textContent = roomEvalLine(s, floor, col);
+      return;
+    } // only rebuild on structural change
     this.roomSig = sig;
     body.innerHTML = "";
 
     const row1 = document.createElement("div");
     row1.innerHTML = `<b>${d.name}</b> · floor ${floor} · col ${col}`;
     body.appendChild(row1);
+    this.roomEvalEl = document.createElement("div");
+    this.roomEvalEl.className = "insp-row";
+    this.roomEvalEl.textContent = roomEvalLine(s, floor, col);
+    body.appendChild(this.roomEvalEl);
 
     // Stats line: capacities, demand and relief/coverage.
     const bits: string[] = [];

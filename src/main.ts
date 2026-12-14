@@ -481,6 +481,8 @@ window.addEventListener("keydown", (e) => {
     syncSpeedButtons();
   } else if (e.key === "h" || e.key === "H") {
     hud.toggleHeatmap();
+  } else if (e.key === "v" || e.key === "V") {
+    hud.toggleEvalOverlay();
   } else if (e.key === "z" || e.key === "Z") {
     undoBuild();
   } else if (e.key === "Escape") {
@@ -575,6 +577,7 @@ function frame(now: number): void {
         alpha,
         showRequests: true,
         heatmap: hud.heatmap,
+        evalOverlay: hud.evalOverlay,
         coverage,
         selectedCell,
       },
