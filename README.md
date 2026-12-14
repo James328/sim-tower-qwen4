@@ -126,6 +126,24 @@ atmosphere: dusk tints the sky, windows light up floor by floor, stars fade
 in, and the parallax skyline sinks with the horizon. Zooming scales the
 sprites nearest-neighbour, so pixels stay pixels at any zoom.
 
+### Reading the tower: eval, CAD and photo modes
+
+Three overlays and views sit on top of the same state. The eval overlay (`V`)
+tints every room by tenant satisfaction, with a legend and floor markers, so
+you can see at a glance which floors are content and which are quietly fuming.
+The CAD view (`C`) redraws the whole tower as a blueprint: line-art floor
+spans with facility letters, elevator shafts with live car positions, a
+dimension line and a title block — pan and zoom work exactly as in the 2D
+scene, and nothing can be built or demolished while it's on. And photo mode
+captures the stage itself: `P` downloads a PNG snapshot of whatever view is
+on, and the Clip button (`L`) records the running game to a webm clip.
+
+![Eval overlay: rooms tinted by tenant satisfaction](docs/screenshots/eval-overlay.png)
+
+![CAD view: the tower as a blueprint elevation](docs/screenshots/cad.png)
+
+![Photo mode: a snapshot of the current view, toast and all](docs/screenshots/photo.png)
+
 ### Visible tenants
 
 Up to 40 tenant sprites walk the floors, queue at shafts and ride the cars — a
@@ -150,7 +168,7 @@ inspect. A colour-blind-safe palette (**CB**) and a reduced-motion mode
 | Runtime deps | PixiJS 8 (WebGL) | The one dependency: GPU sprite batching for the tower, cars and skyline |
 | Rendering | PixiJS stage + procedurally generated pixel-art textures | Full control over the tower grid, cars and overlays, with no image assets |
 | Build / dev | Vite 6 | Fast dev server, one-command production build |
-| Tests | Vitest 2 | 128 unit/integration tests over the sim, saves, blueprints and balance |
+| Tests | Vitest 2 | 215 unit/integration tests over the sim, saves, blueprints and balance |
 | Persistence | `localStorage` | Saves, blueprint gallery, settings; versioned with sane defaults |
 | Headless QA | playwright-core + Chromium | Screenshot and interaction checks outside the browser |
 
@@ -171,7 +189,7 @@ Requires Node.js 20+.
 npm install --include=dev   # note: plain install skips devDeps under NODE_ENV=production
 npm run dev                 # vite dev server
 npm run build               # production bundle in dist/
-npm run test                # vitest, 128 tests
+npm run test                # vitest, 215 tests
 ```
 
 The production build is a static bundle — `dist/` can be served by any static
@@ -209,6 +227,10 @@ on any static host.
 | Drag (Sel) / wheel | Pan; pinch or `Ctrl`+wheel to zoom |
 | `Space` | Pause / resume |
 | `H` | Wait-time heatmap |
+| `V` | Eval overlay (rooms tinted by satisfaction) |
+| `C` | CAD blueprint view |
+| `P` | Save a PNG snapshot of the view |
+| `L` | Start / stop a clip recording |
 | `Z` / `Ctrl+Z` | Undo last construction action |
 | `Esc` | Close dialogs / deselect |
 
