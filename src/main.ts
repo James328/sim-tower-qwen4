@@ -346,6 +346,12 @@ wrap.addEventListener("pointerdown", (e) => {
     pendingSelect = null;
     return;
   }
+  // M21: the CAD view is view-only — dragging pans, nothing else mutates.
+  if (hud.cad) {
+    panY = e.clientY;
+    panMoved = 0;
+    return;
+  }
   const h = cellFromEvent(e);
   if (!h) return;
   if (tool.kind === "elevator") {
@@ -483,6 +489,8 @@ window.addEventListener("keydown", (e) => {
     hud.toggleHeatmap();
   } else if (e.key === "v" || e.key === "V") {
     hud.toggleEvalOverlay();
+  } else if (e.key === "c" || e.key === "C") {
+    hud.toggleCad();
   } else if (e.key === "z" || e.key === "Z") {
     undoBuild();
   } else if (e.key === "Escape") {
@@ -578,6 +586,7 @@ function frame(now: number): void {
         showRequests: true,
         heatmap: hud.heatmap,
         evalOverlay: hud.evalOverlay,
+        cad: hud.cad,
         coverage,
         selectedCell,
       },

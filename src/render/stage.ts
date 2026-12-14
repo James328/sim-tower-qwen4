@@ -14,8 +14,9 @@ import { roomEval } from "../sim/eval";
 import { roomAt } from "../sim/rooms";
 import { computeDemand, type DemandReport } from "../sim/tenants";
 import { weatherOf } from "../sim/weather";
-import { MAX_FLOOR, MIN_FLOOR, type GameState } from "../sim/types";
-import { STRUCT, shade } from "./palette";
+import { MAX_FLOOR, MIN_FLOOR, dayOf, type GameState } from "../sim/types";
+import { def } from "../sim/defs";
+import { CAD, STRUCT, shade } from "./palette";
 import { buildTextures, type Textures } from "./textures";
 import {
   CELL_H,
@@ -116,6 +117,13 @@ export class Stage {
   private carsC = new Container();
   private agentsC = new Container();
   private overlayC = new Container();
+  // M21 CAD view: screen-space paper plus world-space line art that shares the
+  // 2D world transform, so pan/zoom maths stay identical between views.
+  private cadPaperG = new Graphics();
+  private cadC = new Container();
+  private cadG = new Graphics();
+  private cadPool: Text[] = [];
+  private cadTitle: Text | null = null;
 
   private floorRecs = new Map<number, FloorRec>();
   private carPools = new Map<number, Sprite[]>();
@@ -175,7 +183,20 @@ export class Stage {
     // details, cars, agents, interaction overlays.
     this.world.addChild(this.floorsC, this.tintG, this.aboveC, this.carsC, this.agentsC, this.overlayC);
     this.overlayC.addChild(this.selUnitG);
-    app.stage.addChild(this.skyC, this.world, this.wxG, this.legendC);
+    this.cadC.addChild(this.cadG);
+    this.cadC.visible = false;
+    this.cadTitle = new Text({ text: "", style: { ...MONO, fontSize: 11, fill: hex(CAD.dim) } });
+    this.cadTitle.anchor.set(1, 1);
+    this.cadTitle.visible = false;
+    app.stage.addChild(
+      this.skyC,
+      this.cadPaperG,
+      this.world,
+      this.cadC,
+      this.cadTitle,
+      this.wxG,
+      this.legendC,
+    );
     this.ready = true;
   }
 
@@ -217,6 +238,18 @@ export class Stage {
     const nf = nightFactor(state);
 
     this.updateSky(f, nf);
+
+    // M21: the CAD view swaps the whole 2D scene for blueprint line art.
+    this.cadC.visible = f.view.cad;
+    this.world.visible = !f.view.cad;
+    if (this.cadTitle) this.cadTitle.visible = f.view.cad;
+    this.cadPaperG.clear();
+    if (f.view.cad) {
+      this.updateCad(f);
+      this.updateWeather(f);
+      this.updateLegend(f);
+      return;
+    }
 
     // World transform: screen = (worldY - scrollY) * zoom.
     this.world.scale.set(camera.zoom);
@@ -270,6 +303,132 @@ export class Stage {
     this.updateWeather(f);
     this.updateOverlay(f);
     this.updateLegend(f);
+  }
+
+  // M21 CAD view: a line-art elevation on blueprint paper. Everything derives
+  // from state (floors, room spans, shafts, car positions) — no new sim data —
+  // and the world transform matches the 2D scene so pan/zoom behave the same.
+  private updateCad(f: StageFrame): void {
+    const { state, camera } = f;
+    const g = this.cadG;
+    g.clear();
+    this.cadPaperG.rect(0, 0, f.w, f.h).fill({ color: hex(CAD.paper) });
+
+    this.cadC.scale.set(camera.zoom);
+    this.cadC.position.set(0, -camera.scrollY * camera.zoom);
+
+    let maxBuilt = MIN_FLOOR - 1;
+    let minBuilt = MAX_FLOOR + 1;
+    for (let n = MIN_FLOOR; n <= MAX_FLOOR; n++) {
+      if (state.floors[n]) {
+        if (n > maxBuilt) maxBuilt = n;
+        if (n < minBuilt) minBuilt = n;
+      }
+    }
+
+    // Faint one-cell reference grid over the visible floor range.
+    const worldTop = camera.scrollY;
+    const worldBottom = camera.scrollY + f.h / camera.zoom;
+    const first = Math.min(MAX_FLOOR + 3, Math.ceil(-worldTop / CELL_H) + 1);
+    const last = Math.max(MIN_FLOOR - 1, Math.floor(-worldBottom / CELL_H) - 1);
+    for (let n = last; n <= first; n++) {
+      g.moveTo(LABEL_W, worldY(n)).lineTo(LABEL_W + TOWER_PX_W, worldY(n));
+    }
+    for (let c = 0; c <= TOWER_PX_W / CELL_W; c += 5) {
+      g.moveTo(LABEL_W + c * CELL_W, worldY(first)).lineTo(LABEL_W + c * CELL_W, worldY(last));
+    }
+    g.stroke({ width: 1, color: hex(CAD.grid), alpha: 0.5 });
+
+    if (maxBuilt >= minBuilt) {
+      // Tower envelope and floor boundary lines.
+      g.rect(LABEL_W, worldY(maxBuilt + 1), TOWER_PX_W, (maxBuilt - minBuilt + 1) * CELL_H);
+      g.stroke({ width: 1.5, color: hex(CAD.line) });
+      for (let n = minBuilt; n <= maxBuilt; n++) {
+        g.moveTo(LABEL_W, worldY(n)).lineTo(LABEL_W + TOWER_PX_W, worldY(n));
+      }
+      g.stroke({ width: 1, color: hex(CAD.dim), alpha: 0.7 });
+
+      // Shafts as outlined cores with live car positions as filled blocks.
+      for (const u of state.units) {
+        const x = LABEL_W + u.col * CELL_W;
+        g.rect(x, worldY(u.top + 1), CELL_W, (u.top - u.bottom + 1) * CELL_H);
+        g.stroke({ width: 1, color: hex(CAD.accent), alpha: 0.8 });
+        for (const car of u.cars) {
+          g.rect(x + 3, worldY(car.pos + 0.5) - 5, CELL_W - 6, 10).fill({
+            color: hex(CAD.accent),
+            alpha: 0.85,
+          });
+        }
+      }
+
+      // Room spans: one outline per span (the 2D continuous-span reading) with
+      // the facility glyph centred, like the letters on 2D cells.
+      let ti = 0;
+      for (const r of state.rooms ?? []) {
+        const x = LABEL_W + r.col * CELL_W;
+        const y = worldY(r.floor + 1);
+        g.rect(x, y, r.w * CELL_W, CELL_H);
+        g.stroke({ width: 1.25, color: hex(CAD.line) });
+        this.cadText(ti++, def(r.kind).glyph, x + (r.w * CELL_W) / 2, y + CELL_H / 2, CAD.text, 10, 0.5, 0.5);
+      }
+      for (let n = minBuilt; n <= maxBuilt; n++) {
+        this.cadText(ti++, String(n), LABEL_W - 6, worldY(n) - CELL_H / 2, CAD.dim, 9, 1, 0.5);
+      }
+      // Dimension line under the tower, ticks every five cells.
+      const y = worldY(minBuilt) + 12;
+      g.moveTo(LABEL_W, y).lineTo(LABEL_W + TOWER_PX_W, y);
+      for (let c = 0; c <= TOWER_PX_W / CELL_W; c += 5) {
+        g.moveTo(LABEL_W + c * CELL_W, y - 3).lineTo(LABEL_W + c * CELL_W, y + 3);
+      }
+      g.stroke({ width: 1, color: hex(CAD.dim) });
+      this.cadText(
+        ti++,
+        `${TOWER_PX_W / CELL_W} CELLS`,
+        LABEL_W + TOWER_PX_W / 2,
+        y + 7,
+        CAD.dim,
+        9,
+        0.5,
+        0,
+      );
+      for (let i = ti; i < this.cadPool.length; i++) this.cadPool[i]!.visible = false;
+    }
+
+    // Title block, screen space, bottom-right corner.
+    if (this.cadTitle) {
+      const mins = (state.tick % 48) * 30;
+      const hh = Math.floor((6 + mins / 60) % 24);
+      this.cadTitle.text =
+        `SKYRISE — CAD ELEVATION\n` +
+        `DAY ${dayOf(state)}  ${String(hh).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}` +
+        `  SCALE 1 CELL = 1 UNIT`;
+      this.cadTitle.position.set(f.w - 16, f.h - 12);
+    }
+  }
+
+  // Pooled monospace label: room glyphs, floor numbers, the dimension note.
+  private cadText(
+    i: number,
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    size: number,
+    ax: number,
+    ay: number,
+  ): void {
+    let t = this.cadPool[i];
+    if (!t) {
+      t = new Text({ text: "", style: { ...MONO } });
+      this.cadPool.push(t);
+      this.cadC.addChild(t);
+    }
+    t.text = text;
+    t.style.fill = hex(color);
+    t.style.fontSize = size;
+    t.anchor.set(ax, ay);
+    t.position.set(x, y);
+    t.visible = true;
   }
 
   private updateWeather(f: StageFrame): void {
@@ -579,8 +738,9 @@ export class Stage {
   private legendEvalLong: Text | null = null;
 
   private updateLegend(f: StageFrame): void {
-    const heatOn = f.view.heatmap;
-    const evalOn = f.view.evalOverlay;
+    // The 2D legends describe 2D pixels; keep them out of the CAD view.
+    const heatOn = f.view.heatmap && !f.view.cad;
+    const evalOn = f.view.evalOverlay && !f.view.cad;
 
     if (heatOn && !this.legendG) {
       this.legendG = new Graphics();

@@ -41,6 +41,7 @@ export interface ViewOptions {
   showRequests: boolean;
   heatmap: boolean; // M2 diagnostic: per-floor wait-time overlay
   evalOverlay: boolean; // M19 diagnostic: per-room tenant-satisfaction tint
+  cad: boolean; // M21: blueprint/CAD line-art view replaces the 2D scene
   // M11: floor band shaded when a coverage service (or maintenance hub) is
   // selected, plus the selected room cell outline.
   coverage: { lo: number; hi: number } | null;

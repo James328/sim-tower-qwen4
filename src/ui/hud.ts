@@ -131,6 +131,8 @@ export class Hud {
   private heatBtn: HTMLButtonElement | null = null;
   private evalOn = false;
   private evalBtn: HTMLButtonElement | null = null;
+  private cadOn = false;
+  private cadBtn: HTMLButtonElement | null = null;
   private lastState: GameState | null = null;
 
   constructor(cb: HudCallbacks) {
@@ -152,6 +154,14 @@ export class Hud {
   }
   get evalOverlay(): boolean {
     return this.evalOn;
+  }
+  get cad(): boolean {
+    return this.cadOn;
+  }
+
+  toggleCad(): void {
+    this.cadOn = !this.cadOn;
+    this.cadBtn?.classList.toggle("active", this.cadOn);
   }
 
   toggleHeatmap(): void {
@@ -198,6 +208,12 @@ export class Hud {
     this.evalBtn.title = "Tenant-satisfaction eval overlay (V)";
     this.evalBtn.addEventListener("click", () => this.toggleEvalOverlay());
     wrap.appendChild(this.evalBtn);
+    // M21: third view mode — blueprint/CAD line-art elevation.
+    this.cadBtn = document.createElement("button");
+    this.cadBtn.textContent = "CAD";
+    this.cadBtn.title = "CAD-style blueprint view (C)";
+    this.cadBtn.addEventListener("click", () => this.toggleCad());
+    wrap.appendChild(this.cadBtn);
     // M7 accessibility toggles: colour-blind palette and reduced motion.
     const cbBtn = document.createElement("button");
     cbBtn.textContent = "CB";
