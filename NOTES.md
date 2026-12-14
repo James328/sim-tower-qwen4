@@ -477,7 +477,10 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M18 "Room catalog expansion": four new room kinds on existing demand
       kinds (done).
 - [x] M19 "Eval overlay": colour every room by tenant satisfaction (done).
-- Later: CAD view, photo mode — iso renderer prototype deferred until asked.
+- [~] M20 "Iso view mode": built, then rolled back 2026-12-14 at the user's
+      request; branch `milestone/m20-isometric` kept for reference, not on main.
+- [x] M21 "CAD view": blueprint line-art elevation as a third view (done).
+- Later: photo mode; iso interaction pass only if iso is ever revived.
 
 ## M10 notes (elevator depth, 2026-12-13)
 
@@ -836,10 +839,34 @@ GameState and nothing writes it.
   terms); shots in `/tmp/opencode/skyrise-rooms/m19/` (tower tint, heat+eval
   stacked legends, zoom, inspector card).
 
+## M21 notes (CAD view, 2026-12-14)
+
+A third view mode behind the "CAD" toolbar button / C key:
+
+- **Blueprint look**: cyanotype paper + neutral line palette (`CAD` in
+  `palette.ts` — paper/grid/line/dim/accent/text). Line art only, so the
+  colour-blind palette stays irrelevant here.
+- **Everything derives from state**, no new sim data: tower envelope and floor
+  boundary lines, a faint one-cell drafting grid over the visible range, room
+  spans outlined as continuous rectangles (the 2D span reading) with
+  `FacilityDef.glyph` centred, shafts outlined with live car blocks from
+  `Car.pos`, floor numbers on the left margin, a dimension line with 5-cell
+  ticks and a "20 CELLS" note, and a screen-space title block (day, clock,
+  scale note).
+- **Shared transform**: the CAD container uses the same world maths as the 2D
+  scene (screen = (world − scrollY) × zoom), so pan and zoom behave identically
+  and the geometry needs no separate projection (unlike the iso experiment).
+- **View-only**: pointerdown in CAD only pans — no build, demolish, elevator
+  drag or selection. Asserted headlessly (rooms/cash unchanged, no selection).
+  Heat/Eval legends are suppressed while CAD is on.
+- Verified: tsc clean, suite 215/215 (render code stays untested by design);
+  shots in `/tmp/opencode/skyrise-rooms/m21/` (tower, zoom, view-only check,
+  back-to-2D).
+
 ## To-do
 
-- [ ] Next milestone candidates (after M19): CAD view, photo mode — iso
-      renderer prototype stays deferred until explicitly asked.
+- [ ] Next milestone candidates (after M21): photo mode (PNG export +
+      time-lapse); iso interaction pass only if iso is revived.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok
       except Save/New land on row 2 — acceptable for now).

@@ -51,6 +51,17 @@ export const STRUCT = {
   glow: "#ffe9a8",
 };
 
+// M21 CAD view: line art on cyanotype paper. Neutral hues keep it readable
+// with the colour-blind palette too (the view is strokes, not fills).
+export const CAD = {
+  paper: "#0e2f4e",
+  grid: "#174066",
+  line: "#bfe3ff",
+  dim: "#5d87ab",
+  accent: "#7fd8ff",
+  text: "#d9f0ff",
+};
+
 export function facilityColor(id: string): string {
   return (colorBlind ? PALETTE_CB : PALETTE)[id] ?? "#888888";
 }
