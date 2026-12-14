@@ -482,6 +482,7 @@ asked. Everything else proceeds in milestone-shaped PRs, in the order below.
 - [x] M21 "CAD view": blueprint line-art elevation as a third view (done).
 - [x] M22 "Photo mode": PNG snapshot + webm clip of the game canvas (done).
 - [x] M23 "Demo mode": #demo URL flag runs a scripted attract tour (done).
+- [x] M24 "Speed slider": continuous 0–8x speed control in the status bar (done).
 - Later: iso interaction pass only if iso is ever revived.
 
 ## M10 notes (elevator depth, 2026-12-13)
@@ -908,10 +909,27 @@ itself (built so an agent could demo it in a display-only browser panel):
 - Verified headlessly: captions + view steps fire on schedule, takeover click
   leaves cash/rooms untouched, caption removes itself. tsc clean, 216/216.
 
+## M24 notes (speed slider, 2026-12-14)
+
+User picked the slider option from the earlier speed-control question. The sim
+engine already takes a continuous multiplier (`accum += dt * speed`), so this
+was pure UI:
+
+- Status-bar speed buttons (0/1/2/4x) replaced by a range slider, 0–8 in 0.5
+  steps, with a tabular-nums label ("1x", "2.5x", "Paused" at 0).
+- `Hud.setSpeed(s)` moves the slider without bouncing `onSpeed` back out, so
+  main.ts (`syncSpeedUI`), the Space toggle and the demo tour's `setSpeed`
+  hook all stay in sync with one code path.
+- Space still toggles pause; resuming returns to 1x (unchanged behaviour).
+- Verified headlessly: default 1x, setting 2.5 updates label + slider, Space
+  pauses (slider 0, "Paused") and resumes. tsc clean, 216/216.
+- README screenshot top bars still show the old buttons; retake with the next
+  docs pass.
+
 ## To-do
 
-- [ ] Speed-control UI choice still open (slider vs preset steps vs both) —
-      the `speed` variable is already continuous, so it's a pure UI change.
+- [ ] README screenshot retake: top bar changed in M24 (speed slider) — fold
+      into the next docs milestone rather than a solo retake.
 - [ ] No other queued milestones; iso interaction pass only if iso is revived.
 - [ ] Re-verify balance if any sim constant above changes (run balance test).
 - [ ] Status bar wraps to 2 rows at narrow widths (cosmetic, 1280px tested ok

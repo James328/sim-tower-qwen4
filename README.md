@@ -226,6 +226,7 @@ on any static host.
 | `Sel` + tap shaft | Inspect elevator |
 | Drag (Sel) / wheel | Pan; pinch or `Ctrl`+wheel to zoom |
 | `Space` | Pause / resume |
+| Speed slider | Continuous game speed, 0–8× |
 | `H` | Wait-time heatmap |
 | `V` | Eval overlay (rooms tinted by satisfaction) |
 | `C` | CAD blueprint view |

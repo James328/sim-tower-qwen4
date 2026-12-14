@@ -25,10 +25,9 @@
         <div class="stat"><span class="label">Avg wait</span> <span id="st-wait">0m</span></div>
         <div class="spacer"></div>
         <div class="stat speed">
-          <button id="btn-pause" class="speedbtn" title="Pause (Space)">II</button>
-          <button id="btn-1x" class="speedbtn active" title="Normal speed">▶</button>
-          <button id="btn-2x" class="speedbtn" title="Fast">▶▶</button>
-          <button id="btn-4x" class="speedbtn" title="Faster">▶▶▶</button>
+          <input id="speed-slider" type="range" min="0" max="8" step="0.5" value="1"
+                 title="Game speed, 0–8x (Space pauses)">
+          <span id="speed-label" class="speed-label" title="Current game speed">1&times;</span>
         </div>
         <div class="stat">
           <button id="btn-stats" title="Stats dashboard">Stats</button>

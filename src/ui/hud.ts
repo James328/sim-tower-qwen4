@@ -152,6 +152,20 @@ export class Hud {
   get currentSpeed(): number {
     return this.speed;
   }
+  // M24: external code (Space toggle, demo tour, new-game reset) moves the
+  // slider without bouncing an onSpeed callback back out.
+  setSpeed(s: number): void {
+    this.setSpeedLocal(s);
+  }
+  private setSpeedLocal(s: number): void {
+    this.speed = s;
+    const slider = $<HTMLInputElement>("speed-slider");
+    slider.value = String(s);
+    this.syncSpeedLabel();
+  }
+  private syncSpeedLabel(): void {
+    $("speed-label").textContent = this.speed === 0 ? "Paused" : `${this.speed}\u00d7`;
+  }
   get heatmap(): boolean {
     return this.heatmapOn;
   }
@@ -298,19 +312,14 @@ export class Hud {
   }
 
   private bindStatusButtons(): void {
-    const speeds: [string, number][] = [
-      ["btn-pause", 0],
-      ["btn-1x", 1],
-      ["btn-2x", 2],
-      ["btn-4x", 4],
-    ];
-    for (const [id, s] of speeds) {
-      $(id).addEventListener("click", () => {
-        this.speed = s;
-        this.cb.onSpeed(s);
-        for (const [sid] of speeds) $(sid).classList.toggle("active", sid === id);
-      });
-    }
+    // M24: continuous speed slider (0 = paused) replaces the old 0/1/2/4x
+    // buttons; the sim engine already takes any multiplier.
+    const slider = $<HTMLInputElement>("speed-slider");
+    slider.addEventListener("input", () => {
+      this.setSpeedLocal(Number(slider.value));
+      this.cb.onSpeed(this.speed);
+    });
+    this.syncSpeedLabel();
     $("btn-save").addEventListener("click", () => this.cb.onSave());
     $("btn-blueprint").addEventListener("click", () => this.cb.onSaveBlueprint());
     $("btn-photo").addEventListener("click", () => this.cb.onPhoto());

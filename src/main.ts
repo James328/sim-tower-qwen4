@@ -119,7 +119,7 @@ function startRun(action: NewGameAction): void {
   speed = 1;
   agentLayer = createAgentLayer(state.seed);
   undoStack.clear();
-  syncSpeedButtons();
+  syncSpeedUI();
 }
 
 // M7 undo: snapshot before each construction op; drop the snapshot if the op
@@ -531,7 +531,7 @@ window.addEventListener("keydown", (e) => {
   } else if (e.code === "Space") {
     e.preventDefault();
     speed = speed === 0 ? 1 : 0;
-    syncSpeedButtons();
+    syncSpeedUI();
   } else if (e.key === "h" || e.key === "H") {
     hud.toggleHeatmap();
   } else if (e.key === "v" || e.key === "V") {
@@ -558,16 +558,8 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-function syncSpeedButtons(): void {
-  const map: [string, number][] = [
-    ["btn-pause", 0],
-    ["btn-1x", 1],
-    ["btn-2x", 2],
-    ["btn-4x", 4],
-  ];
-  for (const [id, s] of map) {
-    document.getElementById(id)!.classList.toggle("active", s === speed);
-  }
+function syncSpeedUI(): void {
+  hud.setSpeed(speed);
 }
 
 // ---- main loop ----
@@ -664,7 +656,7 @@ if (/#demo\b/.test(location.hash)) {
       loadDemoTower: () => startRun({ mode: "blueprint", code: DEMO_BLUEPRINT_CODE }),
       setSpeed: (s) => {
         speed = s;
-        syncSpeedButtons();
+        syncSpeedUI();
       },
       setViews: (v) => {
         if (hud.heatmap !== v.heatmap) hud.toggleHeatmap();
